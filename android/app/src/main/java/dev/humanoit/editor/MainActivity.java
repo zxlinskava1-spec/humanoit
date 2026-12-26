@@ -2,6 +2,9 @@ package dev.humanoit.editor;
 
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.ServiceWorkerClient;
@@ -14,6 +17,7 @@ import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -40,8 +44,8 @@ public class MainActivity extends BridgeActivity {
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                WebResourceResponse local = interceptCharacter(appContext, request);
-                if (local != null) return local;
+                WebResourceResponse handled = interceptHybridAsset(appContext, request);
+                if (handled != null) return handled;
                 return super.shouldInterceptRequest(view, request);
             }
         });
@@ -50,7 +54,7 @@ public class MainActivity extends BridgeActivity {
             ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
-                    return interceptCharacter(appContext, request);
+                    return interceptHybridAsset(appContext, request);
                 }
             });
         } catch (Exception ignored) {
@@ -58,40 +62,161 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private static WebResourceResponse interceptCharacter(Context context, WebResourceRequest request) {
+    private static WebResourceResponse interceptHybridAsset(Context context, WebResourceRequest request) {
         Uri url = request.getUrl();
         if (url == null) return null;
         String host = url.getHost();
         if (host == null || !host.equals("localhost")) return null;
         String path = url.getPath();
-        if (path == null || !path.startsWith("/character/")) return null;
-        String key = path.substring("/character/".length());
-        if (key.isEmpty() || key.contains("..") || key.contains("\\")) return null;
+        if (path == null) return null;
+
+        if (path.startsWith("/character/")) {
+            String key = path.substring("/character/".length());
+            return interceptCharacter(context, key);
+        }
+        if (path.startsWith("/library/")) {
+            String sha = path.substring("/library/".length());
+            return interceptLibrary(context, sha);
+        }
+        return null;
+    }
+
+    private static WebResourceResponse interceptCharacter(Context context, String key) {
+        if (!CharacterPackStore.isSafeKey(key)) {
+            return notFound("Invalid character asset path.");
+        }
 
         // 1. Prefer privately bundled APK assets (when built with HUMANOIT_BUNDLE_CHARACTER=1).
         WebResourceResponse bundled = openBundledAsset(context, key);
         if (bundled != null) return bundled;
 
-        // 2. Otherwise serve from persistent app-private storage (downloaded/imported once).
+        File dir = CharacterPackPlugin.characterDir(context);
+
+        // 2. Serve from persistent app-private storage (works 100% offline once cached).
         File local = CharacterPackPlugin.resolveLocalFile(context, key);
-        if (local == null) return null;
+        if (local != null) {
+            return fileResponse(key, local);
+        }
+
+        // 3. Hybrid online streaming + caching: once the user has reviewed/accepted terms
+        //    (by clicking Accept & Download or importing a pack), fetch any missing file
+        //    online, verify SHA-256, cache it locally, and serve it seamlessly.
+        if (CharacterPackStore.isTermsAccepted(dir) && isOnline(context)) {
+            try {
+                if ("manifest.json".equals(key)) {
+                    String raw = CharacterPackStore.fetchUtf8(
+                            CharacterPackStore.DEFAULT_CHARACTER_BASE + "manifest.json",
+                            CharacterPackStore.MAX_MANIFEST_BYTES, 8000, 15000);
+                    Map<String, CharacterPackStore.ManifestEntry> entries = CharacterPackPlugin.parseManifestEntries(raw);
+                    if (!entries.isEmpty()) {
+                        CharacterPackStore.saveManifestAtomically(dir, raw);
+                        CharacterPackPlugin.invalidateIndex();
+                        return jsonResponse(raw);
+                    }
+                } else {
+                    CharacterPackStore.ManifestEntry entry = resolveManifestEntry(context, key);
+                    if (entry != null) {
+                        String remoteUrl = CharacterPackStore.DEFAULT_CHARACTER_BASE + entry.sha256;
+                        CharacterPackStore.downloadVerifiedFile(remoteUrl, dir, entry.sha256, entry.bytes, 8000, 90000);
+                        File downloaded = new File(dir, entry.sha256);
+                        if (downloaded.isFile()) {
+                            return fileResponse(key, downloaded);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Fall through to explicit 404 so JS setup/retry UI handles offline errors cleanly.
+            }
+        }
+
+        // Explicit 404 prevents Capacitor's SPA fallback from returning index.html.
+        return notFound("Character file not cached.");
+    }
+
+    private static WebResourceResponse interceptLibrary(Context context, String sha) {
+        if (!CharacterPackStore.isValidSha256(sha)) {
+            return notFound("Invalid library asset hash.");
+        }
+        File libDir = CharacterPackPlugin.libraryDir(context);
+        File cached = new File(libDir, sha);
+        if (cached.isFile() && cached.length() > 0) {
+            return fileResponse(sha, cached);
+        }
+        if (isOnline(context)) {
+            try {
+                File fetched = CharacterPackStore.fetchAndCacheLibraryObject(
+                        libDir, CharacterPackStore.DEFAULT_LIBRARY_BASE, sha);
+                if (fetched != null && fetched.isFile()) {
+                    return fileResponse(sha, fetched);
+                }
+            } catch (Exception ignored) {
+                // Fall through to 404 when offline or upstream fails.
+            }
+        }
+        return notFound("Library asset unavailable offline.");
+    }
+
+    private static CharacterPackStore.ManifestEntry resolveManifestEntry(Context context, String key) {
+        Map<String, CharacterPackStore.ManifestEntry> entries = CharacterPackPlugin.getCachedEntries(context);
+        if (entries == null || entries.isEmpty()) return null;
+        if (CharacterPackStore.isValidSha256(key)) {
+            for (CharacterPackStore.ManifestEntry e : entries.values()) {
+                if (key.equals(e.sha256)) return e;
+            }
+            return null;
+        }
+        return entries.get(key);
+    }
+
+    private static boolean isOnline(Context context) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private static WebResourceResponse fileResponse(String key, File file) {
         try {
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
             headers.put("Cross-Origin-Resource-Policy", "same-origin");
             headers.put("X-Content-Type-Options", "nosniff");
-            headers.put("Content-Length", String.valueOf(local.length()));
+            headers.put("Content-Length", String.valueOf(file.length()));
             return new WebResourceResponse(
                     mimeFor(key),
                     "manifest.json".equals(key) || key.endsWith(".json") ? "UTF-8" : null,
                     200,
                     "OK",
                     headers,
-                    new FileInputStream(local)
+                    new FileInputStream(file)
             );
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static WebResourceResponse jsonResponse(String raw) {
+        byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("Cross-Origin-Resource-Policy", "same-origin");
+        headers.put("X-Content-Type-Options", "nosniff");
+        headers.put("Content-Length", String.valueOf(bytes.length));
+        return new WebResourceResponse("application/json", "UTF-8", 200, "OK", headers, new ByteArrayInputStream(bytes));
+    }
+
+    private static WebResourceResponse notFound(String message) {
+        byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("Content-Length", String.valueOf(bytes.length));
+        return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(bytes));
     }
 
     private static WebResourceResponse openBundledAsset(Context context, String key) {
@@ -130,7 +255,7 @@ public class MainActivity extends BridgeActivity {
             int n;
             while ((n = in.read(buf)) != -1) {
                 total += n;
-                if (total > 1024 * 1024) break;
+                if (total > CharacterPackStore.MAX_MANIFEST_BYTES) break;
                 out.write(buf, 0, n);
             }
             CharacterPackPlugin.parseManifestMap(new String(out.toByteArray(), StandardCharsets.UTF_8), map);

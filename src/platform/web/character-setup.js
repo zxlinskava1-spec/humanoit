@@ -15,6 +15,55 @@ function formatMB(bytes){
   return (bytes/(1024*1024)).toFixed(1)+' MB'
 }
 
+export function validateCharacterManifest(manifest){
+  if(manifest?.version!==1||!manifest.files||!/^[0-9a-f]{64}$/.test(manifest.revision))
+    throw Error('Invalid character manifest.')
+  const unique=new Map()
+  for(const [name,entry] of Object.entries(manifest.files)){
+    if(!entry||!/^[0-9a-f]{64}$/.test(entry.sha256)||!Number.isSafeInteger(entry.bytes)||entry.bytes<=0)
+      throw Error('Invalid entry for '+name)
+    if(!unique.has(entry.sha256))unique.set(entry.sha256,{name,sha256:entry.sha256,bytes:entry.bytes})
+  }
+  const list=[...unique.values()]
+  const totalBytes=list.reduce((sum,e)=>sum+e.bytes,0)
+  return {list,totalBytes}
+}
+
+export async function downloadCharacterPack(plugin,manifestUrl=defaultManifestUrl,sourceBase=defaultSourceBase,onProgress=()=>{}){
+  onProgress({stage:'manifest',message:'Fetching character manifest…',detail:'',doneBytes:0,totalBytes:0})
+  const {content}=await plugin.fetchManifest({url:manifestUrl,acceptTerms:true})
+  const manifest=JSON.parse(content)
+  const {list,totalBytes}=validateCharacterManifest(manifest)
+  let doneBytes=0
+  for(let i=0;i<list.length;i++){
+    const entry=list[i]
+    onProgress({
+      stage:'file',
+      message:`Downloading ${i+1}/${list.length} · ${formatMB(doneBytes)} / ${formatMB(totalBytes)}`,
+      detail:entry.name,
+      doneBytes,
+      totalBytes
+    })
+    await plugin.downloadFile({
+      url:sourceBase+entry.sha256,
+      name:entry.sha256,
+      sha256:entry.sha256,
+      bytes:entry.bytes
+    })
+    doneBytes+=entry.bytes
+    onProgress({
+      stage:'file',
+      message:`Downloading ${i+1}/${list.length} · ${formatMB(doneBytes)} / ${formatMB(totalBytes)}`,
+      detail:entry.name,
+      doneBytes,
+      totalBytes
+    })
+  }
+  onProgress({stage:'save',message:'Saving offline index…',detail:'',doneBytes:totalBytes,totalBytes})
+  await plugin.saveManifest({content})
+  return {fileCount:list.length,totalBytes,revision:manifest.revision}
+}
+
 export function showCharacterSetup(view){
   const plugin=nativeCharacterPack()
   const loading=document.getElementById('loading')
@@ -26,9 +75,9 @@ export function showCharacterSetup(view){
   if(existingRetry)existingRetry.hidden=true
 
   const panel=div('android-setup')
-  const title=h('h3','','Offline Character Setup')
+  const title=h('h3','','Character Setup')
   const desc=h('p','android-setup-desc',
-    'The character model (~82 MB) is not installed on this device yet. It includes MetaHuman data covered by the Unreal Engine EULA. Install it once below and Humanoit will run completely offline.')
+    'The character model (~82 MB) includes MetaHuman data covered by the Unreal Engine EULA. Download it once while online and Humanoit will cache it locally to run completely offline.')
   const termsLink=attr(h('a','android-setup-link','Review Unreal Engine EULA'),{
     href:'./licenses/Unreal-Engine.txt',target:'_blank',rel:'noopener'
   })
@@ -48,43 +97,17 @@ export function showCharacterSetup(view){
     setBusy(true)
     progress.removeAttribute('value')
     statusEl.textContent=''
-    message.textContent='Fetching character manifest…'
     try{
-      const {content}=await plugin.fetchManifest({url:defaultManifestUrl})
-      const manifest=JSON.parse(content)
-      if(manifest?.version!==1||!manifest.files||!/^[0-9a-f]{64}$/.test(manifest.revision))
-        throw Error('Invalid character manifest.')
-
-      // Deduplicate by SHA-256 and stream one file at a time to stay light on 6GB RAM.
-      const unique=new Map()
-      for(const [name,entry] of Object.entries(manifest.files)){
-        if(!entry||!/^[0-9a-f]{64}$/.test(entry.sha256)||!Number.isSafeInteger(entry.bytes)||entry.bytes<=0)
-          throw Error('Invalid entry for '+name)
-        if(!unique.has(entry.sha256))unique.set(entry.sha256,{name,sha256:entry.sha256,bytes:entry.bytes})
-      }
-      const list=[...unique.values()]
-      const totalBytes=list.reduce((sum,e)=>sum+e.bytes,0)
-      let doneBytes=0
-      progress.max=totalBytes
-      progress.value=0
-
-      for(let i=0;i<list.length;i++){
-        const entry=list[i]
-        message.textContent=`Downloading ${i+1}/${list.length} · ${formatMB(doneBytes)} / ${formatMB(totalBytes)}`
-        statusEl.textContent=entry.name
-        await plugin.downloadFile({
-          url:defaultSourceBase+entry.sha256,
-          name:entry.sha256,
-          sha256:entry.sha256,
-          bytes:entry.bytes
-        })
-        doneBytes+=entry.bytes
-        progress.value=doneBytes
-      }
-
-      message.textContent='Saving offline index…'
-      statusEl.textContent=''
-      await plugin.saveManifest({content})
+      await downloadCharacterPack(plugin,defaultManifestUrl,defaultSourceBase,({message:msg,detail,doneBytes,totalBytes})=>{
+        message.textContent=msg
+        statusEl.textContent=detail
+        if(totalBytes>0){
+          progress.max=totalBytes
+          progress.value=doneBytes
+        }else{
+          progress.removeAttribute('value')
+        }
+      })
       view.ready()
       location.reload()
     }catch(error){
@@ -106,7 +129,7 @@ export function showCharacterSetup(view){
       if(result?.cancelled){
         setBusy(false)
         progress.hidden=true
-        message.textContent='Character files required for offline use'
+        message.textContent='Character files required to start'
         return
       }
       view.ready()
@@ -123,7 +146,14 @@ export function showCharacterSetup(view){
   panel.append(title,desc,termsLink,actions,statusEl)
   loading.append(panel)
   progress.hidden=true
-  message.textContent='Character files required for offline use'
+  message.textContent='Character files required to start'
+
+  plugin.getStatus?.().then(status=>{
+    if(status?.hasManifest&&status.missingCount>0&&!busy){
+      statusEl.textContent=`${status.missingCount} file(s) missing · cached ${formatMB(status.cachedBytes||0)}. Tap Download to finish.`
+    }
+  }).catch(()=>{})
+
   downloadBtn.focus()
   return new Promise(()=>{})
 }

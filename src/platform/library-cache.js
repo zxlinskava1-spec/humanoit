@@ -84,7 +84,8 @@ export function createLibraryReader({open=()=>caches.open(cacheName),request=fet
   }
 }
 
-export const readLibraryObject=createLibraryReader()
+const nativePlatform=typeof globalThis!=='undefined'&&!!globalThis.Capacitor?.isNativePlatform?.()
+export const readLibraryObject=createLibraryReader({persist:!nativePlatform})
 export function directFile(key,signal){
   const item=contentFiles.get(key)?.item
   if(!item?.distributable||item.bundled)throw Error('Unknown library file.')
