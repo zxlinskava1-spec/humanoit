@@ -45,25 +45,29 @@ async function verified(response,pin){
 
 // Cache entries are immutable by digest. Consumers can transfer or modify
 // their own buffers without detaching the data shared by another reader.
-export function createLibraryReader({open=()=>caches.open(cacheName),request=fetch,notify=indicate,prefix='/library/'}={}){
+export function createLibraryReader({open=()=>caches.open(cacheName),request=fetch,notify=indicate,prefix='/library/',persist=true}={}){
   const pending=new Map()
   async function load(path,pin,title){
     let cache
-    try{
-      cache=await open()
-      const saved=await cache.match(path)
-      if(saved){
-        const data=await verified(saved,pin)
-        if(data)return data
-        await cache.delete(path)
-      }
-    }catch{/* Browser storage may be disabled. */}
+    if(persist){
+      try{
+        cache=await open()
+        const saved=await cache.match(path)
+        if(saved){
+          const data=await verified(saved,pin)
+          if(data)return data
+          await cache.delete(path)
+        }
+      }catch{/* Browser storage may be disabled. */}
+    }
     const finish=notify(title)
     try{
       const response=await request(path,{mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(90000)})
       const data=await verified(response,pin)
       if(!data)throw Error('Library file failed verification.')
-      try{await cache?.put(path,new Response(data))}catch{/* Quota exhaustion must not interrupt editing. */}
+      if(persist){
+        try{await cache?.put(path,new Response(data))}catch{/* Quota exhaustion must not interrupt editing. */}
+      }
       return data
     }catch(cause){
       throw Error('Could not download '+(title||'this preview')+'. Check your connection and try again.',{cause})

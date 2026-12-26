@@ -214,3 +214,21 @@ leg-widths.json
 *.uasset
 *.fmr
 *.fmo
+
+# Capacitor Android build outputs and local assets
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/keystore.properties
+android/gradle/wrapper/gradle-wrapper.jar
+android/capacitor-cordova-android-plugins/
+android/app/src/main/res/mipmap-*/*.png
+android/app/src/main/res/drawable-*/*.png
+android/app/src/main/res/drawable/*.png
+*.apk
+*.aab
+

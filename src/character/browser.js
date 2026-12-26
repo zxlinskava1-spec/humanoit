@@ -1,7 +1,8 @@
 import {createLibraryReader} from '../platform/library-cache.js'
 import {setPackVersion} from '../platform/host.js'
 
-const read=createLibraryReader({prefix:'/character/'})
+const persist=!(typeof globalThis!=='undefined'&&globalThis.Capacitor?.isNativePlatform?.())
+const read=createLibraryReader({prefix:'/character/',persist})
 let index
 async function manifest(){
   const response=await fetch('/character/manifest.json',{mode:'same-origin',redirect:'error',cache:'no-store'})

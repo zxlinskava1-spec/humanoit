@@ -37,7 +37,9 @@
     "test:export": "node scripts/qa/exports.mjs",
     "test:web": "node scripts/qa/browser-start.mjs",
     "test:workspace": "node scripts/qa/workspace.mjs",
-    "setup:cloth": "sh scripts/cloth-bake/setup.sh"
+    "setup:cloth": "sh scripts/cloth-bake/setup.sh",
+    "android:build": "node scripts/android-build.mjs",
+    "android:bundle-character": "node scripts/android-bundle-character.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
@@ -62,6 +64,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "aws4fetch": "1.0.20",
     "esbuild": "0.28.2",
