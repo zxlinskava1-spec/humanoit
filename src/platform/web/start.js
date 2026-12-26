@@ -54,10 +54,10 @@ export async function openWebWorkspace(entry){
     await readComponent('body')
     view.ready()
     return true
-  }catch{
+  }catch(error){
     const {nativeCharacterPack,showCharacterSetup}=await import('./character-setup.js')
     if(nativeCharacterPack()){
-      await showCharacterSetup(view)
+      await showCharacterSetup(view,error)
       return false
     }
     await view.wait('Could not load the character files. Check the connection and try again.','Try again')

@@ -7,22 +7,28 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 /**
- * Pure Java storage, HTTP download, integrity verification, and ZIP import
+ * Pure Java storage, HTTP download, integrity verification, and ZIP import/export
  * logic for Humanoit character and library packs. Kept free of Android APIs
  * so it can be unit-tested directly on the JVM.
  */
@@ -35,6 +41,8 @@ final class CharacterPackStore {
     static final String DEFAULT_CHARACTER_BASE = "https://humanoit.dev/character/";
     static final String DEFAULT_LIBRARY_BASE = "https://humanoit.dev/library/";
     static final String TERMS_MARKER = ".terms-accepted";
+    static final String BACKUP_SUBDIR = "Humanoit";
+    static final String BACKUP_ZIP_NAME = "humanoit-character-pack.zip";
     static final Pattern SHA256_HEX = Pattern.compile("^[0-9a-f]{64}$");
 
     private static final Pattern VERSION_1 = Pattern.compile("\"version\"\\s*:\\s*1\\b");
@@ -197,6 +205,7 @@ final class CharacterPackStore {
                     out.write(buffer, 0, n);
                 }
                 out.flush();
+                out.getFD().sync();
             }
             String actualSha = toHex(digest.digest());
             if (total != expectedBytes || !sha256.equals(actualSha)) {
@@ -247,6 +256,7 @@ final class CharacterPackStore {
                     out.write(buffer, 0, n);
                 }
                 out.flush();
+                out.getFD().sync();
             }
             if (total <= 0 || !sha256.equals(toHex(digest.digest()))) {
                 //noinspection ResultOfMethodCallIgnored
@@ -261,6 +271,214 @@ final class CharacterPackStore {
             throw e;
         } finally {
             conn.disconnect();
+        }
+    }
+
+    static final class VerificationResult {
+        final boolean ok;
+        final int totalFiles;
+        final int verifiedFiles;
+        final long totalBytes;
+        final long verifiedBytes;
+        final List<String> missingOrCorrupt;
+
+        VerificationResult(
+                int totalFiles,
+                int verifiedFiles,
+                long totalBytes,
+                long verifiedBytes,
+                List<String> missingOrCorrupt
+        ) {
+            this.ok = totalFiles > 0 && verifiedFiles == totalFiles && missingOrCorrupt.isEmpty();
+            this.totalFiles = totalFiles;
+            this.verifiedFiles = verifiedFiles;
+            this.totalBytes = totalBytes;
+            this.verifiedBytes = verifiedBytes;
+            this.missingOrCorrupt = missingOrCorrupt;
+        }
+    }
+
+    /**
+     * Strictly verifies every unique file listed in the manifest exists on disk
+     * with exact byte length and matching SHA-256 digest.
+     */
+    static VerificationResult verifyPackOnDisk(File dir, Map<String, ManifestEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return new VerificationResult(0, 0, 0, 0, Collections.singletonList("manifest.json"));
+        }
+        Map<String, ManifestEntry> unique = deduplicateEntries(entries);
+        int verifiedFiles = 0;
+        long totalBytes = 0;
+        long verifiedBytes = 0;
+        List<String> bad = new ArrayList<>();
+        List<String> sortedHashes = new ArrayList<>(unique.keySet());
+        Collections.sort(sortedHashes);
+        for (String sha : sortedHashes) {
+            ManifestEntry e = unique.get(sha);
+            totalBytes += e.bytes;
+            File file = new File(dir, sha);
+            if (matchesFile(file, e.bytes, sha)) {
+                verifiedFiles++;
+                verifiedBytes += e.bytes;
+            } else {
+                bad.add(e.name);
+            }
+        }
+        return new VerificationResult(unique.size(), verifiedFiles, totalBytes, verifiedBytes, bad);
+    }
+
+    /**
+     * Writes a verified, uncompressed (STORED) ZIP archive containing manifest.json
+     * plus every unique character file named by its manifest key (e.g. model.json,
+     * studio/epic.ao). Uses streaming 64 KB buffers so peak RAM stays minimal.
+     */
+    static long writeVerifiedZip(
+            File dir,
+            String rawManifest,
+            Map<String, ManifestEntry> entries,
+            OutputStream rawOut
+    ) throws Exception {
+        VerificationResult check = verifyPackOnDisk(dir, entries);
+        if (!check.ok) {
+            throw new IllegalStateException("Cannot export incomplete pack; missing or invalid: "
+                    + String.join(", ", check.missingOrCorrupt));
+        }
+        byte[] manifestBytes = rawManifest.getBytes(StandardCharsets.UTF_8);
+        byte[] buf = new byte[BUFFER_SIZE];
+        CountingOutputStream counter = new CountingOutputStream(rawOut);
+        try (ZipOutputStream zos = new ZipOutputStream(counter)) {
+            zos.setMethod(ZipOutputStream.STORED);
+            writeStoredEntry(zos, "manifest.json", manifestBytes);
+
+            // Include every manifest key once (pointing to verified cached bytes).
+            // Note: duplicate SHA-256 entries are extremely rare in the character pack;
+            // sorting keys gives deterministic ZIP structure.
+            List<String> keys = new ArrayList<>(entries.keySet());
+            Collections.sort(keys);
+            Set<String> writtenHashes = new HashSet<>();
+            for (String key : keys) {
+                ManifestEntry e = entries.get(key);
+                if (!isSafeKey(key) || e == null || writtenHashes.contains(e.sha256)) continue;
+                File src = new File(dir, e.sha256);
+                long crcValue = computeCrc32(src, e.bytes, buf);
+                ZipEntry ze = new ZipEntry(key);
+                ze.setMethod(ZipEntry.STORED);
+                ze.setSize(e.bytes);
+                ze.setCompressedSize(e.bytes);
+                ze.setCrc(crcValue);
+                zos.putNextEntry(ze);
+                try (FileInputStream in = new FileInputStream(src)) {
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        zos.write(buf, 0, n);
+                    }
+                }
+                zos.closeEntry();
+                writtenHashes.add(e.sha256);
+            }
+            zos.finish();
+        }
+        return counter.bytesWritten;
+    }
+
+    /**
+     * Re-reads an exported backup ZIP stream and confirms manifest.json and every
+     * unique SHA-256 entry listed in expectedEntries is readable and matches size + SHA-256.
+     */
+    static boolean verifyZipContainsPack(InputStream rawIn, Map<String, ManifestEntry> expectedEntries) throws Exception {
+        if (rawIn == null || expectedEntries == null || expectedEntries.isEmpty()) return false;
+        Map<String, ManifestEntry> unique = deduplicateEntries(expectedEntries);
+        Set<String> verifiedHashes = new HashSet<>();
+        boolean sawManifest = false;
+        byte[] buf = new byte[BUFFER_SIZE];
+        try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(rawIn))) {
+            ZipEntry entry;
+            while ((entry = zin.getNextEntry()) != null) {
+                if (entry.isDirectory()) {
+                    zin.closeEntry();
+                    continue;
+                }
+                String name = entry.getName().replace('\\', '/');
+                if ("manifest.json".equals(name)) {
+                    String raw = readUtf8Bounded(zin, MAX_MANIFEST_BYTES);
+                    sawManifest = isValidManifestShape(raw);
+                } else {
+                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                    long size = 0;
+                    int n;
+                    while ((n = zin.read(buf)) != -1) {
+                        size += n;
+                        md.update(buf, 0, n);
+                    }
+                    String sha = toHex(md.digest());
+                    ManifestEntry expected = unique.get(sha);
+                    if (expected != null && expected.bytes == size) {
+                        verifiedHashes.add(sha);
+                    }
+                }
+                zin.closeEntry();
+            }
+        }
+        return sawManifest && verifiedHashes.size() == unique.size();
+    }
+
+    private static void writeStoredEntry(ZipOutputStream zos, String name, byte[] bytes) throws IOException {
+        CRC32 crc = new CRC32();
+        crc.update(bytes);
+        ZipEntry ze = new ZipEntry(name);
+        ze.setMethod(ZipEntry.STORED);
+        ze.setSize(bytes.length);
+        ze.setCompressedSize(bytes.length);
+        ze.setCrc(crc.getValue());
+        zos.putNextEntry(ze);
+        zos.write(bytes);
+        zos.closeEntry();
+    }
+
+    private static long computeCrc32(File file, long expectedBytes, byte[] buf) throws IOException {
+        CRC32 crc = new CRC32();
+        long total = 0;
+        try (FileInputStream in = new FileInputStream(file)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                crc.update(buf, 0, n);
+            }
+        }
+        if (total != expectedBytes) {
+            throw new IOException("File size changed while archiving: " + file.getName());
+        }
+        return crc.getValue();
+    }
+
+    private static final class CountingOutputStream extends OutputStream {
+        private final OutputStream delegate;
+        long bytesWritten = 0;
+
+        CountingOutputStream(OutputStream delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            delegate.write(b);
+            bytesWritten++;
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            delegate.write(b, off, len);
+            bytesWritten += len;
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
         }
     }
 
@@ -290,10 +508,12 @@ final class CharacterPackStore {
             byte[] buffer = new byte[BUFFER_SIZE];
             int stagedCount = 0;
             int entrySeq = 0;
+            int totalEntriesSeen = 0;
 
             try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(rawIn))) {
                 ZipEntry entry;
                 while ((entry = zin.getNextEntry()) != null) {
+                    totalEntriesSeen++;
                     if (entry.isDirectory()) {
                         zin.closeEntry();
                         continue;
@@ -334,6 +554,7 @@ final class CharacterPackStore {
                             out.write(buffer, 0, n);
                         }
                         out.flush();
+                        out.getFD().sync();
                     }
                     String sha = toHex(md.digest());
                     if (isValidSha256(base) && !base.equals(sha)) {
@@ -353,6 +574,9 @@ final class CharacterPackStore {
                 }
             }
 
+            if (totalEntriesSeen == 0) {
+                throw new IllegalArgumentException("Selected file is not a valid .zip archive (no ZIP entries found).");
+            }
             if (rawManifest == null) {
                 throw new IllegalArgumentException("ZIP does not contain character manifest.json.");
             }
@@ -379,6 +603,11 @@ final class CharacterPackStore {
                 }
             }
 
+            VerificationResult verify = verifyPackOnDisk(targetDir, entries);
+            if (!verify.ok) {
+                throw new IllegalStateException("Verification failed after import; missing or corrupt: "
+                        + String.join(", ", verify.missingOrCorrupt));
+            }
             saveManifestAtomically(targetDir, rawManifest);
             markTermsAccepted(targetDir);
             return stagedCount;
@@ -398,6 +627,7 @@ final class CharacterPackStore {
         try (FileOutputStream out = new FileOutputStream(part)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));
             out.flush();
+            out.getFD().sync();
         }
         atomicReplace(part, dest);
     }
@@ -408,6 +638,8 @@ final class CharacterPackStore {
         if (!marker.exists()) {
             try (FileOutputStream out = new FileOutputStream(marker)) {
                 out.write("1\n".getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
             }
         }
     }
@@ -434,6 +666,7 @@ final class CharacterPackStore {
                 int n;
                 while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
                 out.flush();
+                out.getFD().sync();
             } finally {
                 //noinspection ResultOfMethodCallIgnored
                 part.delete();
