@@ -77,6 +77,32 @@ test('sparse timer and fence observations survive fast intervening submissions',
   }
 })
 
+test('a drag keeps sampling slow frames longer than 85 ms',()=>{
+  const real=performance.now
+  let clock=0
+  performance.now=()=>clock
+  const gl={
+    getExtension:()=>null,getParameter:()=>false,getQuery:()=>null,
+    fenceSync:()=>({}),deleteSync(){},UNSIGNALED:1,getSyncParameter:()=>0
+  }
+  const stats={},budget=frameBudget({getContext:()=>gl},stats)
+  try{
+    let level=0
+    for(let i=0;i<6;i++){
+      clock+=500
+      stats.cpuMs=20
+      level=budget.begin(true)
+    }
+    assert.ok(level>=1)
+    // The same long gap with the pointer up is idle time, not an overload.
+    clock+=500
+    assert.equal(budget.begin(false),0)
+  }finally{
+    performance.now=real
+    budget.dispose()
+  }
+})
+
 test('the tear mip filters each layer in isolation and stops on release',async()=>{
   const pixels=Uint8Array.from({length:32},(_,i)=>i)
   assert.deepEqual(await tearMip(pixels,2),Uint8Array.of(6,7,8,9,22,23,24,25))

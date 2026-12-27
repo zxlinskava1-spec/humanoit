@@ -131,9 +131,12 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     render()
   }
   // Include each temporal quality sample, after camera and skull transforms.
+  let detailDue=false
   scene.onBeforeRender=(renderer,scene,camera)=>{
     quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
-    if(!quality.capture)detail.prepare(renderer,scene,camera)
+    // Diffusion renders the scene a second time with the same camera. The
+    // garment detail selection only needs one update for both passes.
+    if(!quality.capture&&detailDue){detailDue=false;detail.prepare(renderer,scene,camera)}
     if(scene.overrideMaterial)return
     const contactDetail=(pipeline?.look.realisticShading?.contactDetail??0)*.01
     const matte=pipeline?.look.realisticShading?.matteFloor?1:0
@@ -240,6 +243,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   function render({studioOnly=false}={}){
     if(!ready)return
     if(orbitFrame){cancelAnimationFrame(orbitFrame);orbitFrame=0}
+    detailDue=true
     syncProjection()
     if(cropDepth)syncCrop()
     camera.updateMatrixWorld()

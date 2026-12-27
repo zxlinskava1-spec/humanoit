@@ -50,7 +50,7 @@ export function frameBudget(renderer,stats){
       }
       if(gpu!=null)stats.gpuMs=gpu
     }
-    const active=elapsed<85
+    const active=elapsed<85||dragging
     if(active){
       pressure=controller.sample(stats.cpuMs,gpu,late)
       if(ext&&++tick%3===0&&pending.length<4&&!gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)){

@@ -153,6 +153,10 @@ export function previewGeometry(redraw){
           if(!retry)retry=setTimeout(()=>{retry=0;kick()},155)
         }else build(mesh,record)
       }
+      // Keep the selected garment detail fixed during camera drags so a
+      // rotating view never rebuilds and uploads index buffers per frame.
+      // The next frame after release applies the new selection.
+      if(camera.userData.dragging)return
       record.update?.(camera,height,stats,frustum)
     })
   }

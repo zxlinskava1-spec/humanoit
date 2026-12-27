@@ -33,7 +33,7 @@ export function overlay(ctx,root){
   root.append(svg)
   const pose=poseGizmo(ctx,root)
   const v=new T.Vector3(),p=new T.Vector3(),facing=new T.Vector3(),cam=new T.Vector3(),normal=new T.Vector3(),rc=new T.Raycaster()
-  let width,height,position,dragging=false,hover=null,wheel=''
+  let width,height,position,dragging=false,hover=null,wheel='',lastMarkup=null
   let dragKey,brushCursor,brushRadius,brushPointer,brushVertex,brushMessage,cancelBrush
   const clearCursor=viewportCursor(ctx.stage.orbit,ctx)
   const pick=landmarkPicker(ctx,root,()=>dragging)
@@ -278,7 +278,10 @@ export function overlay(ctx,root){
     if(!ctx.stage?.model||!ctx.model)return
     if(ctx.dom.references.active)return ctx.dom.references.paintRig()
     width=svg.clientWidth;height=svg.clientHeight;position=ctx.stage.figure.group.position
-    svg.innerHTML=ctx.fullImage||blocksRigEdit(ctx.s,ctx.tab,ctx.sub)?'':ruler()+tapes()+skeleton()+bodyRegions()+head()+digitMeasure()+wheel
+    const markup=ctx.fullImage||blocksRigEdit(ctx.s,ctx.tab,ctx.sub)?'':ruler()+tapes()+skeleton()+bodyRegions()+head()+digitMeasure()+wheel
+    // Camera motion redraws this overlay every frame. Skip the DOM write when
+    // the guides did not change, especially when the overlay is empty.
+    if(markup!==lastMarkup){svg.innerHTML=markup;lastMarkup=markup}
     root.classList.toggle('adding',ctx.tab==='Face'&&['Sculpt','Precision'].includes(ctx.sub)&&ctx.adding)
   }
   function blendDrag(event,region=null){
