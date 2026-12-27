@@ -16,7 +16,7 @@ export function settingsSession(ctx){
     units:ctx.units,showEnds:ctx.showEnds,ruler:ctx.ruler,allBones:ctx.allBones,
     routine:ctx.motion.template,'sitting.fullBake':ctx.motion.fullTake,
     studioOnePiece:studioTint,baseLayerColor:baseColor,textureSize:ctx.resolution,
-    qualityMode:preference('qualityMode'),
+    qualityMode:preference('qualityMode'),perfOverlay:preference('perfOverlay'),
     captureSize:preference('captureSize'),transparentPNG:preference('transparentPNG')
   }
   const companion=currentCompanion()

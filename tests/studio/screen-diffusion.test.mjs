@@ -16,7 +16,7 @@ function harness(t){
   }
   const main=body(),other=body(),prop=body()
   prop.mesh.layers.enable(2)
-  const trace=[]
+  const trace=[],finishSizes=[]
   let target=null,fail=false
   const renderer={
     getContext:()=>({getExtension:()=>null}),extensions:{has:()=>true},getPixelRatio:()=>1,
@@ -31,6 +31,7 @@ function harness(t){
         assert.ok(u.skinDepth.value.isDepthTexture)
         assert.notEqual(u.sceneDepth.value,u.skinDepth.value)
         trace.push([u.radius.value,u.axis.value.x?'x':'y',u.finish.value,u.displaySpace.value])
+        if(u.finish.value)finishSizes.push([target?.width,target?.height])
         return
       }
       if(!pipeline.capture){
@@ -71,7 +72,7 @@ function harness(t){
     }
     return [...trace]
   }
-  return {draw,fail(){fail=true}}
+  return {draw,finishSizes,fail(){fail=true}}
 }
 
 test('Studio diffusion preserves the direct default and scopes the second layer to Realistic',t=>{
@@ -108,6 +109,21 @@ test('an active drag halves the diffusion buffer and skips the wide pass',t=>{
   assert.deepEqual(draw(settings,qualitySet('High'),'studio',false),['scene','skin',
     [.00047,'x',false,false],[.00047,'y',true,false],'composite'])
   assert.deepEqual(draw(settings,qualitySet('High')),deep)
+})
+
+test('an active drag also lowers the diffusion finish pass to the drag buffer size',t=>{
+  const {draw,finishSizes}=harness(t)
+  const settings={diffusion:55}
+  draw(settings,qualitySet('High'))
+  assert.deepEqual(finishSizes.at(-1),[800,600])
+  finishSizes.length=0
+  // Live High renders the beauty buffer at 70% (560×420); the drag finish
+  // pass then writes at half of that (280×210) instead of the beauty size.
+  draw(settings,qualitySet('High'),'studio',false)
+  assert.deepEqual(finishSizes,[[280,210]])
+  finishSizes.length=0
+  draw(settings,qualitySet('High'))
+  assert.deepEqual(finishSizes.at(-1),[800,600])
 })
 
 test('failed diffuse draws restore target, scene layers and borrowed materials',t=>{

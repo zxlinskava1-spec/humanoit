@@ -130,8 +130,13 @@ export function screenDiffusion(renderer,target,shader,pass){
     skin.setSize(w,h)
     horizontal.setSize(w,h)
     shallow.setSize(deep?w:1,deep?h:1)
+    // The finishing pass resamples the whole beauty frame with the 7-tap
+    // skin blur and depth test. During a drag it writes at the reduced
+    // diffusion size too, so the halved drag buffer is not defeated by a
+    // full-resolution finish pass. Outside a drag the beauty size is kept
+    // so stills and settled frames retain full-resolution non-skin pixels.
     if(frame===display)combined.setSize(1,1)
-    else{display.setSize(1,1);combined.setSize(frame.width,frame.height)}
+    else{display.setSize(1,1);combined.setSize(dragging?w:frame.width,dragging?h:frame.height)}
     renderer.setRenderTarget(skin)
     capturing=true
     try{renderer.render(scene,camera)}

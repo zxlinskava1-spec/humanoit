@@ -55,7 +55,7 @@ export function qualityPipeline(renderer,restoreMaterials){
   const previous=new T.Matrix4(),now=new T.Matrix4(),inverse=new T.Matrix4(),original=new T.Matrix4()
   const u=composite.uniforms
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
-  const stats={width:0,height:0,samples:0,hdr:float,processing:false}
+  const stats={width:0,height:0,samples:0,hdr:float,processing:false,calls:0,triangles:0}
   const budget=frameBudget(renderer,stats)
   let evict,diffusion
   function trim(){
@@ -102,8 +102,17 @@ export function qualityPipeline(renderer,restoreMaterials){
       camera.userData.dragging=dragging
       camera.userData.previewError=1+.18*level
       stats.pressure=level
+      // Count every draw call in this frame (beauty, diffusion and post
+      // passes), not only the last pass, so the overlay can compare drag and
+      // idle cost. Frame numbers stay untouched by info.reset().
+      const info=renderer.info,autoReset=info?.autoReset
+      if(info){info.autoReset=false;info.reset()}
       try{renderScene(scene,camera,orbit,look,still,level,output)}
       finally{
+        if(info){
+          stats.calls=info.render.calls;stats.triangles=info.render.triangles
+          info.autoReset=autoReset
+        }
         // WebGLRenderer skips scene.onAfterRender when a draw throws.
         restoreMaterials?.()
         renderer.transmissionResolutionScale=transmission

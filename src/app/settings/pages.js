@@ -11,7 +11,7 @@ import {bindColors} from '../nixie/color.js'
 import {routines} from '../../motion/routines.js'
 import {defaultTint} from '../../studio/base-layer.js'
 import {qualityModes,qualityReport} from '../adaptive-quality.js'
-import {describePerformance,lastPerformance} from '../../studio/perf-monitor.js'
+import {describePerformance,lastPerformance,setPerfOverlay} from '../../studio/perf-monitor.js'
 
 function option(label,control,help){
   return div('setting-row',div('',h('h3','',label),help&&info(help)),control)
@@ -145,7 +145,9 @@ function qualityPage(draft,change){
     draft.qualityMode,value=>{change('qualityMode',value);refresh()})
   refresh()
   return div('',option('Quality preset',control,
-    'Auto reads available memory, CPU cores and the GPU at launch. High keeps the full render. Balanced and Performance lower render size, detail, effects, texture size and animation frame rate. Saved projects keep their Creator profiles.'),status,perf)
+    'Auto reads available memory, CPU cores and the GPU at launch. High keeps the full render. Balanced and Performance lower render size, detail, effects, texture size and animation frame rate. Saved projects keep their Creator profiles.'),status,perf,
+    check('On-screen frame overlay (debug)',draft.perfOverlay,v=>{setPerfOverlay(v);change('perfOverlay',v)},
+      'Show live FPS, frame time, CPU and GPU milliseconds, render scale, draw calls and triangles over the viewport while the view renders.'))
 }
 
 // Pages own their controls and searchable aliases. The dialog retains the
@@ -164,7 +166,7 @@ export function settingsPages(ctx,session,integrations,changed){
         content:bodyRanges(draft,change)}
     ]},
     {title:'Viewport',icon:'Monitor',pages:[
-      {id:'quality',title:'Quality',fields:['qualityMode'],aliases:'performance adaptive automatic auto high balanced low-end ram memory gpu webgl angle vulkan fps frame rate lod model detail texture resolution effects',
+      {id:'quality',title:'Quality',fields:['qualityMode','perfOverlay'],aliases:'performance adaptive automatic auto high balanced low-end ram memory gpu webgl angle vulkan fps frame rate overlay hud frame time draw calls lod model detail texture resolution effects',
         content:qualityPage(draft,change)},
       {id:'advanced',title:'Advanced',fields:['fill'],project:true,aliases:'preview full fill render pipeline realistic anime face rig shader',
         content:pipelinePicker(ctx,fn=>fn(),{draft,change})},
