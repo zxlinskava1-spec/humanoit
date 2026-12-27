@@ -8,6 +8,8 @@ on:
         required: true
         default: v1.2.0-android
   push:
+    branches:
+      - main
     tags:
       - 'v*-android'
 
@@ -82,10 +84,25 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           cp "$APK" "$RUNNER_TEMP/humanoit-android-release.apk"
 
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            VERSION=$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' android/app/build.gradle | head -n 1)
+            TAG="v${VERSION}-android"
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Release tag: $TAG" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          TAG="$RELEASE_TAG"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
           gh release upload "$TAG" "$RUNNER_TEMP/humanoit-android-release.apk" --clobber
