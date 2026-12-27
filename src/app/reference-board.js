@@ -477,7 +477,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   }
   function shortcut(e){
     if(editingPose()&&!e.repeat&&!e.target.matches('input')&&poseCell?.pose.shortcut(e.key.toLowerCase()))return true
-    if(e.key==='Escape'&&!$('.popover')&&!ctx.dom.root.matches('.open-gallery,.open-inspector')){
+    if(e.key==='Escape'&&!$('.popover')&&!ctx.dom.root.matches('.open-gallery,.open-inspector,.sheet-open')){
       if(outline.escape())return true
       if(matching){matching=false;refresh()}
       else if(marks||align){if(marks)marks=null;else align=false;refresh()}

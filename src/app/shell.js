@@ -10,11 +10,11 @@ import {eyePanel} from './eye-panel.js'
 import {previewToolbar} from './preview-toolbar.js'
 import {previewDiagnostics} from './preview-diagnostics.js'
 import {navigation} from './nixie/navigation.js'
-import {filterFields} from './nixie/panels.js'
+import {filterFields,sheetLayout} from './nixie/panels.js'
 import {setPref} from './preferences.js'
 import {bindColors} from './nixie/color.js'
 import {bindSkinFields} from './nixie/stepper.js'
-import {$,all,h,div,span,attr,button,tool,pressed,choose,select,toggle,icon,info,titleRow} from './ui.js'
+import {$,all,h,div,span,attr,button,tool,pressed,choose,select,toggle,icon,info,titleRow,clamp} from './ui.js'
 import {presetsFor,engines,poseChoices} from './models.js'
 import {labelOf} from './storage.js'
 import {crops} from '../studio/view.js'
@@ -38,9 +38,49 @@ export function pages(ctx){
 export {thumbnail}
 export const libraryOverlay=()=>matchMedia('(max-width:760px) and (orientation:landscape)').matches
 export function shell(ctx){
-  const {root,nav,header,stage,editor,presets,presetPane,gallery,inspector,shade,layout}=editorFrame(ctx)
+  const {root,nav,header,stage,editor,presets,presetPane,gallery,inspector,shade,layout,sheetGrip}=editorFrame(ctx)
   ctx.inspector=inspector
   ctx.pickerCleanups=[]
+  // Tablet bottom sheet. The sheet starts collapsed and overlays the viewport.
+  const sheet=()=>sheetLayout()
+  const sheetExpanded=()=>root.classList.contains('sheet-open')
+  function setSheet(open){
+    if(!sheet())return
+    root.classList.toggle('sheet-open',open)
+    sheetGrip.setAttribute('aria-expanded',String(open))
+    if(!open)gallery.style.removeProperty('--sheet-h')
+  }
+  let sheetDrag=null
+  sheetGrip.addEventListener('pointerdown',event=>{
+    if(!sheet()||event.button!==0)return
+    event.preventDefault()
+    sheetGrip.setPointerCapture(event.pointerId)
+    const startY=event.clientY,startH=gallery.getBoundingClientRect().height
+    sheetDrag={moved:false,height:startH}
+    gallery.classList.add('sheet-resizing')
+    sheetGrip.onpointermove=move=>{
+      if(!sheetDrag)return
+      if(Math.abs(move.clientY-startY)>3)sheetDrag.moved=true
+      if(!sheetDrag.moved)return
+      sheetDrag.height=clamp(startH+startY-move.clientY,64,Math.min(innerHeight*.78,640))
+      root.classList.add('sheet-open')
+      sheetGrip.setAttribute('aria-expanded','true')
+      gallery.style.setProperty('--sheet-h',Math.round(sheetDrag.height)+'px')
+    }
+    const end=()=>{
+      sheetGrip.onpointermove=null
+      gallery.classList.remove('sheet-resizing')
+      const drag=sheetDrag
+      sheetDrag=null
+      if(!drag)return
+      if(!drag.moved)setSheet(!sheetExpanded())
+      else if(drag.height<120)setSheet(false)
+    }
+    sheetGrip.onpointerup=end
+    sheetGrip.onpointercancel=end
+    sheetGrip.onlostpointercapture=end
+  })
+  sheetGrip.addEventListener('click',event=>{if(event.detail===0)setSheet(!sheetExpanded())})
   const projects=projectBar(ctx)
   const undo=tool('Undo2','Undo (⌘Z)',()=>ctx.travel(-1))
   const redo=tool('Redo2','Redo (⇧⌘Z)',()=>ctx.travel(1))
@@ -52,7 +92,7 @@ export function shell(ctx){
   const host=div('canvas-host');host.id='view'
   const drawer=tool('PanelLeft','Toggle character editor',()=>ctx.drawer('gallery'),'puck')
   const collapse=tool('ChevronLeft','Collapse character editor',()=>{
-    if(libraryOverlay()){
+    if(libraryOverlay()||sheet()){
       ctx.drawer(null)
       drawer.focus()
     }else{
@@ -72,6 +112,10 @@ export function shell(ctx){
     root.classList.remove('no-library','open-inspector')
     setPref('toolsCollapsed',false)
     if(libraryOverlay())root.classList.add('open-gallery')
+    if(sheet()){
+      root.classList.add('sheet-open')
+      sheetGrip.setAttribute('aria-expanded','true')
+    }
     syncTool()
   }
   function syncTool(){
@@ -107,8 +151,8 @@ export function shell(ctx){
   shade.onclick=()=>ctx.drawer(null)
   root.replaceChildren(header,layout)
   new ResizeObserver(()=>{
-    pressed(drawer,gallery.offsetWidth>0)
-    pressed(props,inspector.root.offsetWidth>0)
+    pressed(drawer,sheet()?sheetExpanded():gallery.offsetWidth>0)
+    pressed(props,sheet()?root.classList.contains('open-inspector'):inspector.root.offsetWidth>0)
   }).observe(stage)
   function tabsUI(){
     if(nav.dataset.engine===ctx.s.engine){
@@ -118,6 +162,11 @@ export function shell(ctx){
     }
     nav.dataset.engine=ctx.s.engine
     sections(nav,ctx.s.engine,tab=>{
+      if(sheet()){
+        const expanded=sheetExpanded()
+        if(tab==='Presets'?expanded&&browsing:tab===ctx.tab&&expanded){setSheet(false);return}
+        setSheet(true)
+      }
       if(tab==='Presets'||tab===ctx.tab&&(browsing||gallery.classList.contains('collapsed')))showTool(tab==='Presets')
       else ctx.switchTab(tab)
     })
@@ -275,8 +324,8 @@ export function shell(ctx){
     if(ctx.comparing)comparison.append(span('floating',ctx.s.name),button(labelOf(ctx.compareKey),()=>ctx.compare(null),'X','floating'))
     status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''
     status.hidden=ctx.comparing||!status.textContent
-    pressed(drawer,gallery.offsetWidth>0)
-    pressed(props,inspector.root.offsetWidth>0)
+    pressed(drawer,sheet()?sheetExpanded():gallery.offsetWidth>0)
+    pressed(props,sheet()?root.classList.contains('open-inspector'):inspector.root.offsetWidth>0)
     const pose=$('.pose-picker select',editor)
     if(pose){
       if(ctx.s.pose==='sitting'&&!pose.querySelector('option[value="sitting"]')){

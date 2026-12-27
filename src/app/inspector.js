@@ -1,4 +1,5 @@
 import {attr,div,h,icon,info,tool} from './ui.js'
+import {sheetLayout} from './nixie/panels.js'
 
 // A selectable object supplies {key, title, icon, render(watch)}. Bindings
 // live for this selection, independently of the tool panel's ctx.watch list.
@@ -26,11 +27,18 @@ export function propertyInspector(){
     content.replaceChildren(h('h3','property-title',icon(ico||'Component'),title),selection.render(watch))
   }
   // A drawer must not cover a gesture in progress on smaller displays.
-  function select(next,{reveal=innerWidth>=1024}={}){
+  function select(next,{reveal=innerWidth>=1024&&!sheetLayout()}={}){
     if(next&&reveal){
       if(ctx.dom.root.classList.contains('maximized'))ctx.maximize()
-      ctx.dom.root.classList.remove('no-inspector','open-gallery')
-      if(innerWidth<1024)ctx.dom.root.classList.add('open-inspector')
+      const sheet=sheetLayout()
+      ctx.dom.root.classList.remove('no-inspector','open-gallery','sheet-open')
+      if(innerWidth<1024||sheet){
+        ctx.dom.root.classList.add('open-inspector')
+        if(sheet){
+          ctx.dom.gallery?.style.removeProperty('--sheet-h')
+          ctx.dom.sheetGrip?.setAttribute('aria-expanded','false')
+        }
+      }
     }else if(!next)ctx.dom.root.classList.remove('open-inspector')
     if(next&&next.key===selection?.key){
       refresh()

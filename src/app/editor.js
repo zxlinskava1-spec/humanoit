@@ -39,6 +39,7 @@ import {overlay} from './overlay.js'
 import {startPrecision} from './precision-panel.js'
 import {rangeDialog} from './range-report.js'
 import {shell,pages,libraryOverlay} from './shell.js'
+import {sheetLayout} from './nixie/panels.js'
 import {project} from './models.js'
 import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,needsPrivateCopy,labelOf,bundle,projectFilename} from './storage.js'
 import {bindRuntime,engineFor,openPreset,stateFor} from './runtime.js'
@@ -571,6 +572,26 @@ const ctx={
   },
   drawer(kind){
     const {root}=ctx.dom
+    if(sheetLayout()){
+      const {gallery,sheetGrip}=ctx.dom
+      if(kind==='gallery'){
+        const open=!root.classList.contains('sheet-open')
+        root.classList.remove('open-gallery','open-inspector')
+        root.classList.toggle('sheet-open',open)
+        if(!open)gallery.style.removeProperty('--sheet-h')
+        sheetGrip.setAttribute('aria-expanded',String(open))
+      }else if(kind==='inspector'){
+        const open=!root.classList.contains('open-inspector')
+        root.classList.remove('open-gallery','sheet-open')
+        root.classList.toggle('open-inspector',open)
+      }else{
+        root.classList.remove('open-gallery','open-inspector','sheet-open')
+        gallery.style.removeProperty('--sheet-h')
+        sheetGrip.setAttribute('aria-expanded','false')
+      }
+      ctx.dom.update()
+      return
+    }
     if(kind==='gallery'&&!libraryOverlay())root.classList.toggle('no-library')
     else if(kind==='inspector'&&innerWidth>=1024)root.classList.toggle('no-inspector')
     else{

@@ -576,3 +576,130 @@ button.danger{color:#ed8a7e}button.primary.danger{background:#ae3755;color:white
   background:#202329f2;color:#f4f6fa;box-shadow:0 3px 14px #0003;
   font:500 12px/1.4 system-ui;pointer-events:none;
 }
+
+/* Tablet bottom sheet. The 3D viewport keeps full width and the tool sheet
+   overlays it from the bottom. Tuned for the Galaxy Tab A11+ (1280 x 800 CSS px). */
+.sheet-grip{display:none}
+@media (min-width:761px) and (max-width:1360px){
+  #app{--sheet-bar:64px;--sheet-ease:cubic-bezier(.2,.75,.25,1)}
+  .workspace{display:block;position:relative;padding:8px;gap:0}
+  .left-grip,.right-grip,.pg-resize-handle{display:none}
+  .stage{position:absolute;inset:8px;border-radius:14px;min-height:0}
+  #app.maximized .workspace{padding:0}
+  #app.maximized .stage{inset:0;border:0;border-radius:0}
+  #app.maximized .gallery{display:none}
+
+  /* The preview toolbar floats above the sheet bar, over the viewport. */
+  .stage>.stage-bottom{
+    position:absolute;left:8px;right:8px;bottom:calc(var(--sheet-bar) + 8px);z-index:4;
+    min-height:40px;padding:0 8px;border:1px solid var(--pg-border-2);border-radius:12px;
+    background:color-mix(in srgb,var(--pg-panel) 88%,transparent);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 10px 28px rgb(0 0 0/.42),var(--pg-inset);
+  }
+  #app.maximized .stage>.stage-bottom{bottom:8px}
+  .preview-diagnostics{bottom:calc(var(--sheet-bar) + 58px)}
+  .viewport:has(.sequence-transport) .preview-diagnostics{bottom:calc(var(--sheet-bar) + 112px)}
+
+  /* Bottom sheet container */
+  .gallery,.gallery.collapsed{
+    position:absolute;left:0;right:0;bottom:0;top:auto;z-index:7;
+    display:flex;flex-direction:column;width:100%;height:var(--sheet-bar);
+    border:1px solid var(--pg-border-3);border-bottom:0;border-radius:18px 18px 0 0;
+    background:linear-gradient(180deg,#292522 0%,var(--pg-panel) 24%);
+    box-shadow:0 -18px 48px rgb(0 0 0/.52),0 -2px 10px rgb(0 0 0/.35),var(--pg-inset);
+    overflow:hidden;
+    transition:height .26s var(--sheet-ease),box-shadow .26s var(--sheet-ease);
+  }
+  #app.no-library .gallery{display:flex}
+  #app.sheet-open .gallery{height:var(--sheet-h,min(52dvh,440px))}
+  .gallery.sheet-resizing{transition:none}
+  #app.sheet-open .gallery.collapsed .tool-panel:not([hidden]),
+  #app.sheet-open .gallery.collapsed .library-pane:not([hidden]){display:flex}
+  #app:not(.sheet-open) .sheet-grip,
+  #app:not(.sheet-open) .gallery .library-pane,
+  #app:not(.sheet-open) .gallery .tool-panel{display:none}
+
+  /* Drag handle */
+  .sheet-grip{
+    order:1;display:flex;flex:none;align-items:center;justify-content:center;
+    height:24px;padding:8px 0 4px;border:0;border-radius:0;background:transparent;
+    color:var(--pg-text-2);cursor:ns-resize;touch-action:none;
+  }
+  .sheet-grip-bar{display:block;width:44px;height:4px;border-radius:999px;background:var(--pg-border-3);transition:width .2s var(--sheet-ease),background .2s var(--sheet-ease)}
+  .sheet-grip:hover .sheet-grip-bar,.sheet-grip:active .sheet-grip-bar{width:60px;background:var(--accent)}
+  .sheet-grip:focus-visible{outline:1px solid var(--accent);outline-offset:-4px}
+
+  /* Sheet content column */
+  .gallery>.library-pane,.gallery>.tool-panel{order:2;flex:1;min-height:0;width:100%;max-width:860px;margin-inline:auto}
+  .gallery>.tool-panel{container:controls / inline-size}
+
+  /* Category bar (slim, collapsed by default) */
+  .gallery>.library-rail{
+    order:3;flex:0 0 auto;flex-direction:row;align-items:stretch;gap:2px;
+    width:100%;height:calc(var(--sheet-bar) - 1px);padding:6px 8px;overflow-x:auto;overflow-y:hidden;
+    border-right:0;border-top:1px solid var(--pg-border-2);
+    background:linear-gradient(180deg,#2d2926 0%,#221f1c 100%);
+    scrollbar-width:none;
+  }
+  .gallery>.library-rail::-webkit-scrollbar{display:none}
+  .library-entry{flex:1 1 0;min-width:56px;height:auto;min-height:48px;flex-direction:column;gap:3px;padding:4px 2px;border-radius:10px;font-size:10.5px;font-weight:500;letter-spacing:.01em;color:var(--sub);border:1px solid transparent}
+  .library-entry .ic{width:20px;height:20px}
+  .library-entry:first-child{margin-bottom:0}
+  .library-entry[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:#845440;box-shadow:var(--pg-inset)}
+
+  /* Typography hierarchy inside the sheet */
+  .gallery .rail-title{padding:8px 16px;min-height:44px;border-bottom:1px solid var(--line)}
+  .gallery .rail-title h2{font-size:15px;line-height:1.2;font-weight:600;letter-spacing:-.01em;gap:8px}
+  .gallery .rail-title h2 .ic{width:17px;height:17px}
+  .gallery .rail-title .reset-tab{font-size:12px;font-weight:500}
+  .gallery .checkpoint{padding:6px 16px;gap:8px}
+  .gallery .section-title{font-size:11.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--sub)}
+  .gallery .section[open] .section-title{color:var(--text)}
+  .gallery .group-title h3{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--sub)}
+  .gallery .param-label,.gallery .line-label{font-size:12.5px;font-weight:450;line-height:1.3}
+  .gallery .switcher{padding:8px 16px;gap:8px}
+  .gallery .section-inner{padding:8px 16px 12px;gap:8px}
+  .gallery .pad{padding:12px 16px}
+  .gallery .library-filters{padding:12px 16px 8px;gap:8px}
+  .gallery .gallery-scroll{padding:8px 16px 16px}
+  .gallery .rail-footer,.gallery .library-bottom{padding:8px 16px;min-height:48px}
+  .gallery .library-bottom button{min-height:34px}
+
+  /* Touch targets and styled form controls */
+  .gallery .subtabs button,.subtabs button{height:34px;padding-inline:10px;font-size:12.5px;font-weight:500;border-radius:6px}
+  .gallery .choose{padding:3px;border:1px solid var(--pg-border);border-radius:8px;background:var(--fill)}
+  .gallery .choose button{height:32px;border-radius:6px;font-size:12.5px}
+  .gallery .choose button[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:#845440;box-shadow:var(--pg-inset)}
+  .gallery .chip{height:36px;border-radius:8px}
+  .gallery .search{height:36px;border-radius:8px;padding:0 10px}
+  .gallery .select select,.gallery .skin-panel .sk-view select{height:34px;border-radius:7px;font-size:12.5px}
+  .gallery .readout.pg-stepper{height:32px;border-radius:7px}
+  .gallery .tool{width:32px;height:32px;border-radius:7px}
+  .gallery button.primary,.gallery button.secondary{min-height:34px;height:auto;padding-block:6px;border-radius:7px;font-size:12.5px}
+  .gallery .search input{font-size:12.5px}
+  .gallery .preset-grid{gap:12px 10px}
+  .gallery .preset-name{font-size:12px}
+  .gallery .pin.tool,.gallery .reset-section.tool{width:28px;height:28px}
+  .gallery .param-head{min-height:32px}
+  .gallery .param-tools .reset-value.tool{width:28px;height:30px}
+
+  /* Properties inspector becomes a floating overlay, not a side column. */
+  #app .inspector{
+    position:absolute;top:8px;right:8px;bottom:8px;z-index:13;
+    display:flex;width:min(392px,calc(100% - 16px));height:auto;max-height:none;
+    border-radius:14px;border-color:var(--pg-border-3);
+    background:color-mix(in srgb,var(--pg-panel) 94%,transparent);
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    box-shadow:0 20px 60px rgb(0 0 0/.56),0 2px 10px rgb(0 0 0/.4),var(--pg-inset);
+    opacity:0;visibility:hidden;pointer-events:none;transform:translateX(16px);
+    transition:opacity .24s var(--sheet-ease),transform .24s var(--sheet-ease),visibility .24s var(--sheet-ease);
+  }
+  #app.open-inspector .inspector{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+  #app.maximized .inspector{display:none}
+  #app .scrim{display:block;position:absolute;inset:0;z-index:12;opacity:0;pointer-events:none;background:rgb(12 11 10/.5);transition:opacity .24s var(--sheet-ease)}
+  #app.open-inspector .scrim{opacity:1;pointer-events:auto}
+  #app .inspector .rail-title{padding:12px 16px;min-height:48px}
+  #app .inspector .rail-title h2{font-size:15px;font-weight:600}
+  #app .inspector .property-title{padding:12px 16px;font-size:13px;font-weight:600}
+}

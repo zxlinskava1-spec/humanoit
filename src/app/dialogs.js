@@ -320,7 +320,7 @@ export function bindDialogs(ctx){
         if(ctx.motion.active||ctx.motion.loading){ctx.motion.cancelPreview();return}
         if(ctx.adding){ctx.adding=false;ctx.panel(true);return}
         if(ctx.dom.root.classList.contains('maximized'))ctx.maximize()
-        else if(ctx.dom.root.matches('.open-gallery,.open-inspector'))ctx.drawer(null)
+        else if(ctx.dom.root.matches('.open-gallery,.open-inspector,.sheet-open'))ctx.drawer(null)
         else if(ctx.inspector.selection)ctx.inspector.select(null)
       }else if(k==='?')ctx.help()
     })

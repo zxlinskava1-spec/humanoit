@@ -3,6 +3,10 @@ import {translate} from '../i18n/engine.js'
 import {attr,clamp,div,icon,h} from '../ui.js'
 import {pref,setPref} from '../preferences.js'
 
+// Tablets use a bottom sheet: the 3D viewport keeps its full width.
+// Covers the Galaxy Tab A11+ in landscape (1280 x 800 CSS px) and portrait.
+export const sheetLayout=()=>matchMedia('(min-width:761px) and (max-width:1360px)').matches
+
 export function handle(root,panel,left,scope=''){
   const side=left?'left':'right',label=left?'character editor':'inspector',key=scope+side+'Width'
   const min=left?390:scope==='properties'?280:326,max=left?720:640
