@@ -16,6 +16,7 @@ import {studioLook} from './fabric.js'
 import {createWire} from './wire.js'
 import {fitGate,readOptics} from './optics.js'
 import {qualityPipeline} from './quality-pipeline.js'
+import {attachPerfMonitor} from './perf-monitor.js'
 import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 // OrbitControls can move the target without emitting change until it has
@@ -77,7 +78,10 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   const scene=new T.Scene()
   const initialQuality=adaptiveSettings()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
-  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
+  // Every capture renders and reads the canvas in the same task, so the
+  // drawing buffer does not need to survive compositing. Keeping it would
+  // force an extra full-size copy on each frame on mobile WebView.
+  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:false})
   renderer.setPixelRatio(Math.min(devicePixelRatio,initialQuality.pixelRatio))
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
@@ -441,6 +445,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   }
   const onQualityChange=()=>applyAdaptive()
   window.addEventListener('humanoit-quality-change',onQualityChange)
+  const perf=attachPerfMonitor({quality,onRender},orbit)
   const observer=new ResizeObserver(resize);observer.observe(host);resize()
   let dragging=false
   function requestOrbit(){
@@ -470,6 +475,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
       window.removeEventListener('humanoit-quality-change',onQualityChange)
+      perf.dispose()
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()},
     applyAdaptive}

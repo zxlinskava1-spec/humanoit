@@ -120,7 +120,10 @@ export function qualityPipeline(renderer,restoreMaterials){
     const cfg=adaptiveSettings()
     const canvas=renderer.domElement
     const desired=pressure===4?.625:pressure===3?.72:pressure===2?.86:1
-    const pressureScale=Math.max(desired,Math.min(1,1.25/renderer.getPixelRatio()))
+    // The previous floor (1.25 / pixel ratio) stopped reductions on common
+    // 1.0-1.5 density screens. Keep a fixed minimum so sustained slow drags
+    // can lower the buffer, then restore full size after release.
+    const pressureScale=Math.max(desired,Math.min(1,.66))
     const scale=stats.scale=still||output?pressureScale:Math.min(pressureScale,cfg.renderScale)
     camera.userData.previewScale=scale
     if(scale<1&&evict){clearTimeout(evict);evict=0}

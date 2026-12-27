@@ -23,21 +23,34 @@ const configurations={
 const order=['performance','balanced','high']
 const lower=(a,b)=>order.indexOf(a)<order.indexOf(b)?a:b
 const softwareGPU=/(swiftshader|llvmpipe|software|basic render)/i
-const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|adreno [1-4]\d\d|powervr sgx|videocore)/i
+// Entry and mid-range mobile GPUs. Mali-G3x/G5x/G6x (for example the
+// Galaxy Tab A11+ Mali-G57) and Adreno 5xx/6xx cannot hold the full High
+// render at Retina density. Flagship Mali-G7x/G7xx and Adreno 7xx stay High.
+const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|mali-g(?:3\d|5\d|6\d)|adreno [1-5]\d\d|powervr|videocore)/i
 let state={
   initialized:false,mode:'auto',detected:'high',tier:'high',
-  report:{memory:null,cores:null,gpu:''}
+  report:{memory:null,cores:null,gpu:'',reason:'',error:''}
+}
+
+function detectionReason({memory,cores,gpu,tier}){
+  const notes=[]
+  if(Number.isFinite(memory)&&memory>0&&memory<=6)notes.push('memory '+memory+' GB')
+  if(Number.isFinite(cores)&&cores>0&&cores<=6)notes.push('cores '+cores)
+  if(gpu&&softwareGPU.test(gpu))notes.push('software GPU')
+  else if(gpu&&lowGPU.test(gpu))notes.push('mid-range GPU')
+  if(!notes.length)notes.push(gpu?'high-range GPU and memory':'no GPU info')
+  return tier+': '+notes.join(', ')
 }
 
 export function classifyDevice({memory=null,cores=null,gpu=''}={}){
   let tier='high'
   if(Number.isFinite(memory)&&memory>0){
     if(memory<=3)tier='performance'
-    else if(memory<=4)tier=lower(tier,'balanced')
+    else if(memory<=6)tier=lower(tier,'balanced')
   }
   if(Number.isFinite(cores)&&cores>0){
     if(cores<=2)tier='performance'
-    else if(cores<=4)tier=lower(tier,'balanced')
+    else if(cores<=6)tier=lower(tier,'balanced')
   }
   if(gpu){
     if(softwareGPU.test(gpu))tier='performance'
@@ -70,7 +83,8 @@ function detect(){
     if(Number.isFinite(value)&&value>0)cores=value
   }catch{}
   const gpu=gpuInfo()
-  return {memory,cores,gpu,tier:classifyDevice({memory,cores,gpu})}
+  const tier=classifyDevice({memory,cores,gpu})
+  return {memory,cores,gpu,tier,reason:detectionReason({memory,cores,gpu,tier})}
 }
 
 export function initAdaptiveQuality(){
@@ -80,12 +94,16 @@ export function initAdaptiveQuality(){
       state.initialized=true
       const detected=detect()
       state.detected=detected.tier
-      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu}
+      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu,reason:detected.reason,error:''}
     }
     state.mode=preference('qualityMode')
     state.tier=state.mode==='auto'?state.detected:state.mode
     if(typeof document!=='undefined')document.documentElement.dataset.qualityTier=state.tier
-  }catch{state.tier='high'}
+  }catch(error){
+    // Keep the detected tier. Never silently reset an automatic choice to High.
+    if(!state.tier)state.tier='high'
+    state.report.error=String(error?.message||error)
+  }
   return adaptiveSettings()
 }
 
@@ -96,7 +114,8 @@ export function qualityReport(){
   if(browser()&&!state.initialized)initAdaptiveQuality()
   return {
     mode:state.mode,detected:state.detected,effective:state.tier,
-    memory:state.report.memory,cores:state.report.cores,gpu:state.report.gpu
+    memory:state.report.memory,cores:state.report.cores,gpu:state.report.gpu,
+    reason:state.report.reason,error:state.report.error
   }
 }
 export function setQualityMode(mode,{persist=true}={}){
