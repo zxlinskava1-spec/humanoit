@@ -2,6 +2,7 @@ import {contentFiles} from '../../services/content-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 
 export const directLibrary=import.meta.env?.HUMANOIT_WEB_LIBRARY===true
+const nativePlatform=typeof globalThis!=='undefined'&&!!globalThis.Capacitor?.isNativePlatform?.()
 const cacheName='humanoit-library-v1'
 const transfers=new Map()
 let status
@@ -45,7 +46,7 @@ async function verified(response,pin){
 
 // Cache entries are immutable by digest. Consumers can transfer or modify
 // their own buffers without detaching the data shared by another reader.
-export function createLibraryReader({open=()=>caches.open(cacheName),request=fetch,notify=indicate,prefix='/library/',persist=true}={}){
+export function createLibraryReader({open=()=>caches.open(cacheName),request=fetch,notify=indicate,prefix='/library/',persist=!nativePlatform}={}){
   const pending=new Map()
   async function load(path,pin,title){
     let cache
@@ -84,8 +85,7 @@ export function createLibraryReader({open=()=>caches.open(cacheName),request=fet
   }
 }
 
-const nativePlatform=typeof globalThis!=='undefined'&&!!globalThis.Capacitor?.isNativePlatform?.()
-export const readLibraryObject=createLibraryReader({persist:!nativePlatform})
+export const readLibraryObject=createLibraryReader()
 export function directFile(key,signal){
   const item=contentFiles.get(key)?.item
   if(!item?.distributable||item.bundled)throw Error('Unknown library file.')

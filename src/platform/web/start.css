@@ -7,12 +7,4 @@ body:has(#app.opening) .companion-window::backdrop{background:#100e0c38;backdrop
 /* The preview is only a backdrop for the Companion and file setup dialogs. */
 body:has(> dialog:modal) .opening > #loading{display:none}
 body:not(:has(> dialog:modal)) .opening > :not(#loading){visibility:hidden}
-.android-setup{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:420px;margin-top:12px;text-align:center}
-.android-setup h3{margin:0;font-size:16px;font-weight:600;color:var(--ink,#eae4dd)}
-.android-setup-desc{margin:0;font-size:13px;line-height:1.45;color:var(--sub,#b9b1a8)}
-.android-setup-link{font-size:13px;color:#ffb492;text-underline-offset:.18em}
-.android-setup-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:4px}
-.android-setup-paths{display:flex;flex-direction:column;gap:4px;max-width:100%;margin-top:4px}
-.android-setup-path{font-size:12px;line-height:1.35;color:var(--ink,#eae4dd);opacity:.88;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.android-setup-detail{font-size:12px;color:var(--sub,#b9b1a8);min-height:1.2em;word-break:break-word}
 

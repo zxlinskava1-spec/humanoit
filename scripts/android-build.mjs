@@ -8,9 +8,6 @@ const run=(cmd,args,cwd=root)=>execFileSync(cmd,args,{cwd,stdio:'inherit',env:pr
 
 run('npm',['run','build:web'])
 run('npx',['cap','sync','android'])
-if(process.env.HUMANOIT_BUNDLE_CHARACTER==='1'){
-  run('node',['scripts/android-bundle-character.mjs','--accept-terms'])
-}
 const androidDir=resolve(root,'android')
 const gradlew=resolve(androidDir,'gradlew')
 if(existsSync(gradlew)&&existsSync(resolve(androidDir,'gradle/wrapper/gradle-wrapper.jar'))){
