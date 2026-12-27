@@ -1,3 +1,4 @@
+import {adaptiveHairBudget} from '../app/adaptive-quality.js'
 // Each instance is a two-triangle strip. The address uses 19 knot bits
 // and 10 phase/length bits. Bit 30 selects a view-independent 3D bend.
 export const portraitBudget=149000,movingBudget=249000
@@ -25,6 +26,6 @@ export function strandScale(density){
 }
 export function spanBudget(scale,moving){
   const base=moving?movingBudget:portraitBudget
-  return Math.min(movingBudget,Math.round(base*Math.pow(scale,.58)))
+  return Math.min(movingBudget,adaptiveHairBudget(base*Math.pow(scale,.58)))
 }
 export function sameScale(a,b){return Math.max(a,b)<=1.18*Math.min(a,b)}

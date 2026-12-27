@@ -17,6 +17,7 @@ import {openBake} from '../dynamics/cache.js'
 import {download,slug,readFile,row,div,span,tool,button,select,choose,toggle,attr,pressed,h,info,clamp,icon} from './ui.js'
 import {voiceLibrary} from './voice-panel.js'
 import {performanceFps,maxPerformanceSeconds} from '../motion/performance-take.js'
+import {adaptiveAnimationInterval} from './adaptive-quality.js'
 import './motion.css'
 
 export function motionPlayback(ctx){
@@ -277,17 +278,20 @@ export function motionPlayback(ctx){
     raf=0
     if(!direction||!enabled||loading)return
     if(!suspended&&!ctx.loading&&!document.hidden&&!baker.handoff){
-      const dt=last==null||takePlayer?.buffering?0:Math.min(.25,(now-last)*.001)
-      const n=ready.length
-      if(selected==='Voice'&&ready.audio)time=Math.min(n,ready.audio.currentTime)
-      else if(ready.performance)time+=direction*dt*voice.rate
-      else time+=direction*dt*(dynamic?1:selected===paired?sequences.rate:speed)
-      if(time>n||time<0){
-        if(ready.performance?voice.loop:dynamic||selected===paired||repeat)time=(time%n+n)%n
-        else{time=clamp(time,0,n);pause()}
+      const interval=adaptiveAnimationInterval()
+      if(!interval||last==null||now-last>=interval-1.5){
+        const dt=last==null||takePlayer?.buffering?0:Math.min(.25,(now-last)*.001)
+        const n=ready.length
+        if(selected==='Voice'&&ready.audio)time=Math.min(n,ready.audio.currentTime)
+        else if(ready.performance)time+=direction*dt*voice.rate
+        else time+=direction*dt*(dynamic?1:selected===paired?sequences.rate:speed)
+        if(time>n||time<0){
+          if(ready.performance?voice.loop:dynamic||selected===paired||repeat)time=(time%n+n)%n
+          else{time=clamp(time,0,n);pause()}
+        }
+        try{draw()}catch(e){fail(e);return}
+        last=now
       }
-      try{draw()}catch(e){fail(e);return}
-      last=now
     }else last=null
     if(direction)raf=requestAnimationFrame(tick)
   }

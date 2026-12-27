@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {garmentMeshes} from './garment-meshes.js'
+import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 export function footwear(group,preview){
   return garmentMeshes(group,preview,'feet').map(mesh=>mesh.geometry)
@@ -7,10 +8,18 @@ export function footwear(group,preview){
 
 // Orthographic silhouette with exponential height rejection. Short and long
 // kernels supply the hard contact and the much broader ambient shadow.
-export function createFloor(renderer,scene,{closeUp=false,key}={}) {
-  const side=closeUp?1.9:3.7,sz=closeUp?1536:768
+export function createFloor(renderer,scene,{closeUp=false,key,shadowScale=adaptiveSettings().shadowScale}={}) {
+  const side=closeUp?1.9:3.7,baseSize=closeUp?1536:768
+  const resolution=scale=>Math.max(128,Math.round(baseSize*scale/2)*2)
+  let sz=resolution(shadowScale)
   const rt=n=>new T.WebGLRenderTarget(n,n,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false})
   const source=rt(sz),tmp=rt(sz),tight=rt(sz),loose=rt(sz/2)
+  function resize(scale){
+    const next=resolution(scale)
+    if(next===sz)return
+    sz=next
+    source.setSize(sz,sz);tmp.setSize(sz,sz);tight.setSize(sz,sz);loose.setSize(sz/2,sz/2)
+  }
   const top=new T.OrthographicCamera(-side/2,side/2,side/2,-side/2,.01,5)
   top.position.set(0,3,0);top.up.set(0,0,-1);top.lookAt(0,0,0)
   const project=new T.ShaderMaterial({
@@ -201,5 +210,5 @@ export function createFloor(renderer,scene,{closeUp=false,key}={}) {
     floor.removeFromParent()
     for(const obj of [floor.geometry,quad.geometry,project,cast,blur,surface,tight,tmp,loose,source])obj.dispose()
   }
-  return {floor,surface,refresh,destroy}
+  return {floor,surface,refresh,destroy,resize}
 }

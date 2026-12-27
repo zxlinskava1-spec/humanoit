@@ -16,6 +16,7 @@ import {studioLook} from './fabric.js'
 import {createWire} from './wire.js'
 import {fitGate,readOptics} from './optics.js'
 import {qualityPipeline} from './quality-pipeline.js'
+import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 // OrbitControls can move the target without emitting change until it has
 // travelled 1 mm. At eye distance that's several pixels in an on-demand view.
@@ -74,9 +75,10 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
 
 export async function createStage(host,body,{panOnDrag=false}={}){
   const scene=new T.Scene()
+  const initialQuality=adaptiveSettings()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  renderer.setPixelRatio(Math.min(devicePixelRatio,initialQuality.pixelRatio))
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   renderer.setClearColor(0x000000,0)
@@ -105,7 +107,9 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       orbit.mouseButtons.LEFT=e.altKey||e.shiftKey||e.ctrlKey||e.metaKey?T.MOUSE.ROTATE:T.MOUSE.PAN
     },true)
   }
-  const light=makeLight(scene),floor=createFloor(renderer,scene,{key:light.key})
+  const light=makeLight(scene)
+  light.key.shadow.mapSize.set(initialQuality.shadowMapSize,initialQuality.shadowMapSize)
+  const floor=createFloor(renderer,scene,{key:light.key,shadowScale:initialQuality.shadowScale})
   const figure=await createFigure(body),wire=createWire(body,figure.mesh)
   figure.surface.material.addEventListener('bodytexture',()=>render())
   const seat=studioSeat(body)
@@ -409,6 +413,30 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     if(shadows)renderer.shadowMap.needsUpdate=true
     render()
   }
+  function applyAdaptive(){
+    const cfg=adaptiveSettings()
+    const ratio=Math.min(devicePixelRatio,cfg.pixelRatio)
+    if(renderer.getPixelRatio()!==ratio){
+      renderer.setPixelRatio(ratio)
+      lastWidth=lastHeight=undefined
+      measure()
+    }
+    const size=cfg.shadowMapSize
+    if(light.key.shadow.mapSize.x!==size){
+      light.key.shadow.mapSize.set(size,size)
+      light.key.shadow.map?.dispose()
+      light.key.shadow.map=null
+    }
+    floor.resize(cfg.shadowScale)
+    reference?.floor.resize(cfg.shadowScale)
+    quality.apply(pipeline?.look??appearance??studioLook)
+    lastFloor=0
+    renderer.shadowMap.needsUpdate=true
+    if(ready&&state&&appearance)update(state,appearance)
+    else if(ready)render()
+  }
+  const onQualityChange=()=>applyAdaptive()
+  window.addEventListener('humanoit-quality-change',onQualityChange)
   const observer=new ResizeObserver(resize);observer.observe(host);resize()
   let dragging=false
   function requestOrbit(){
@@ -437,8 +465,10 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get pipeline(){return pipeline},previewPipeline,previewBackdrop,
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
+      window.removeEventListener('humanoit-quality-change',onQualityChange)
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
-      materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
+      materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()},
+    applyAdaptive}
 }
 
 export function keepFrame(m){

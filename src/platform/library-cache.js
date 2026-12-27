@@ -1,5 +1,6 @@
 import {contentFiles} from '../../services/content-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
+import {scheduleAdaptiveLoad} from '../app/adaptive-quality.js'
 
 export const directLibrary=import.meta.env?.HUMANOIT_WEB_LIBRARY===true
 const nativePlatform=typeof globalThis!=='undefined'&&!!globalThis.Capacitor?.isNativePlatform?.()
@@ -63,9 +64,12 @@ export function createLibraryReader({open=()=>caches.open(cacheName),request=fet
     }
     const finish=notify(title)
     try{
-      const response=await request(path,{mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(90000)})
-      const data=await verified(response,pin)
-      if(!data)throw Error('Library file failed verification.')
+      const data=await scheduleAdaptiveLoad(async()=>{
+        const response=await request(path,{mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(90000)})
+        const bytes=await verified(response,pin)
+        if(!bytes)throw Error('Library file failed verification.')
+        return bytes
+      })
       if(persist){
         try{await cache?.put(path,new Response(data))}catch{/* Quota exhaustion must not interrupt editing. */}
       }

@@ -1,4 +1,5 @@
 import {eyeMotion} from '../portrait/eye-motion.js'
+import {adaptiveAnimationInterval} from './adaptive-quality.js'
 import {div,span,choose,tool,pressed,clamp} from './ui.js'
 import './gaze.css'
 
@@ -24,9 +25,12 @@ export function eyePlayback(canvas,draw){
   function tick(now){
     raf=0
     if(paused||mode==='off'||document.hidden)return
-    const dt=last?Math.min(.066,(now-last)/1000):0
-    last=now
-    draw(step(dt,point))
+    const interval=adaptiveAnimationInterval()
+    if(!interval||!last||now-last>=interval-1.5){
+      const dt=last?Math.min(.066,(now-last)/1000):0
+      last=now
+      draw(step(dt,point))
+    }
     raf=requestAnimationFrame(tick)
   }
   function reset(){

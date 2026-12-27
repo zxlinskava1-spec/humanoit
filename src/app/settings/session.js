@@ -4,6 +4,7 @@ import {currentCompanion} from '../../platform/companion.js'
 import {pref,preference,savePreferences} from '../preferences.js'
 import {baseColor,studioTint,previewLayers} from '../../studio/base-layer.js'
 import {fillPipeline} from '../../studio/preview-pipelines.js'
+import {setQualityMode} from '../adaptive-quality.js'
 
 // Keep the scope boundary explicit. Credentials never enter either snapshot.
 export function settingsSession(ctx){
@@ -15,6 +16,7 @@ export function settingsSession(ctx){
     units:ctx.units,showEnds:ctx.showEnds,ruler:ctx.ruler,allBones:ctx.allBones,
     routine:ctx.motion.template,'sitting.fullBake':ctx.motion.fullTake,
     studioOnePiece:studioTint,baseLayerColor:baseColor,textureSize:ctx.resolution,
+    qualityMode:preference('qualityMode'),
     captureSize:preference('captureSize'),transparentPNG:preference('transparentPNG')
   }
   const companion=currentCompanion()
@@ -58,6 +60,7 @@ export function settingsSession(ctx){
       }
     })
     if(language)applyLanguage(language)
+    if(dirty('qualityMode'))setQualityMode(draft.qualityMode,{persist:false})
     previewed=false
     // Only project edits participate in character Undo and Save project.
     const ranges=dirty('ranges'),camera=dirty('camera'),renderer=dirty('fill')

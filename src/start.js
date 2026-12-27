@@ -8,6 +8,8 @@ const entries={
   face:()=>import('./precision/studio.js')
 }
 async function start(){
+  const {initAdaptiveQuality}=await import('./app/adaptive-quality.js')
+  initAdaptiveQuality()
   const entry=document.querySelector('#app[data-entry]').dataset.entry
   if(entry==='editor'){
     const {initLocale}=await import('./app/i18n/editor-locale.js')

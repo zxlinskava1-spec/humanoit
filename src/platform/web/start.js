@@ -28,6 +28,11 @@ function showFrame(entry){
   loading.append(retry)
   return {
     status(text){message.textContent=text},
+    progress(value,text){
+      progress.hidden=false
+      progress.value=value
+      if(text)message.textContent=text
+    },
     wait(text,label){
       retry.lastElementChild.textContent=label
       message.textContent=text
@@ -48,10 +53,12 @@ function showFrame(entry){
 
 export async function openWebWorkspace(entry){
   const view=showFrame(entry)
-  view.status('Loading Petite…')
+  view.status('Loading character files…')
   try{
     const {readComponent}=await import('../../character/direct.js')
-    await readComponent('body')
+    await readComponent('body',undefined,(done,total)=>{
+      view.progress(Math.round(4+62*done/Math.max(1,total)),'Loading character files · '+done+' of '+total)
+    })
     view.ready()
     return true
   }catch(error){

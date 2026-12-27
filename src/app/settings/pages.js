@@ -10,6 +10,7 @@ import {pipelinePicker} from '../pipeline-dialog.js'
 import {bindColors} from '../nixie/color.js'
 import {routines} from '../../motion/routines.js'
 import {defaultTint} from '../../studio/base-layer.js'
+import {qualityModes,qualityReport} from '../adaptive-quality.js'
 
 function option(label,control,help){
   return div('setting-row',div('',h('h3','',label),help&&info(help)),control)
@@ -123,6 +124,26 @@ export function viewportPages(ctx,draft,change){
   ].filter(Boolean)
 }
 
+function qualityPage(draft,change){
+  const label=id=>qualityModes.find(([key])=>key===id)?.[1]??id
+  const status=attr(info(''),{role:'status'})
+  function refresh(){
+    const report=qualityReport()
+    const parts=[]
+    if(report.memory)parts.push(report.memory+' GB RAM')
+    if(report.cores)parts.push(report.cores+' CPU threads')
+    if(report.gpu)parts.push(report.gpu)
+    const device=parts.length?' Device: '+parts.join(' · '):''
+    const detected=report.mode==='auto'?' (detected '+label(report.detected)+')':''
+    status.textContent='Effective now: '+label(report.effective)+detected+'.'+device
+  }
+  const control=select('Quality preset',qualityModes.map(([id,text])=>[id,text.replace(/ \(.*\)/,'')]),
+    draft.qualityMode,value=>{change('qualityMode',value);refresh()})
+  refresh()
+  return div('',option('Quality preset',control,
+    'Auto reads available memory, CPU cores and the GPU at launch. High keeps the full render. Balanced and Performance lower render size, detail, effects, texture size and animation frame rate. Saved projects keep their Creator profiles.'),status)
+}
+
 // Pages own their controls and searchable aliases. The dialog retains the
 // mounted controls across navigation, including partially typed values.
 export function settingsPages(ctx,session,integrations,changed){
@@ -139,6 +160,8 @@ export function settingsPages(ctx,session,integrations,changed){
         content:bodyRanges(draft,change)}
     ]},
     {title:'Viewport',icon:'Monitor',pages:[
+      {id:'quality',title:'Quality',fields:['qualityMode'],aliases:'performance adaptive automatic auto high balanced low-end ram memory gpu fps frame rate lod model detail texture resolution effects',
+        content:qualityPage(draft,change)},
       {id:'advanced',title:'Advanced',fields:['fill'],project:true,aliases:'preview full fill render pipeline realistic anime face rig shader',
         content:pipelinePicker(ctx,fn=>fn(),{draft,change})},
       ...viewportPages(ctx,draft,change)

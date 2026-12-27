@@ -1,6 +1,9 @@
 package dev.humanoit.editor;
 
+import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
@@ -10,7 +13,12 @@ import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Loads the live site directly in the WebView (configured with server.url).
@@ -20,6 +28,7 @@ import java.util.Collections;
 public class MainActivity extends BridgeActivity {
     private static final String APP_URL = "https://humanoit.dev/";
     private static final String APP_ORIGIN = "https://humanoit.dev";
+    private static final String APP_HOST = "humanoit.dev";
 
     private static final String DIAGNOSTIC_SCRIPT = """
             (function(){
@@ -136,6 +145,13 @@ public class MainActivity extends BridgeActivity {
 
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse local = shellAsset(request);
+                if (local != null) return local;
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (url != null && url.startsWith(APP_ORIGIN)) {
@@ -146,5 +162,61 @@ public class MainActivity extends BridgeActivity {
 
         // Load again so the document-start script is active for the first character request.
         webView.loadUrl(APP_URL);
+    }
+
+    /**
+     * Serve the APK's matching web bundle under the humanoit.dev origin.
+     * Character, library, usage and Companion requests still go directly to
+     * the live server; only the app shell and its static files are local so
+     * the installed APK always contains the same UI and quality code as the
+     * published build.
+     */
+    private WebResourceResponse shellAsset(WebResourceRequest request) {
+        if (request == null) return null;
+        Uri uri = request.getUrl();
+        if (uri == null || !"https".equals(uri.getScheme()) || !APP_HOST.equals(uri.getHost())) return null;
+        String method = request.getMethod();
+        if (method != null && !"GET".equalsIgnoreCase(method)) return null;
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path) || "/index.html".equals(path)
+                || "/editor".equals(path) || "/editor.html".equals(path)) {
+            path = "/index.html";
+        } else if (path.startsWith("/character/") || path.startsWith("/library/")
+                || path.startsWith("/activity") || path.startsWith("/companion")) {
+            return null;
+        }
+        while (path.startsWith("/")) path = path.substring(1);
+        if (path.isEmpty() || path.contains("..")) return null;
+        String mime = shellMime(path);
+        try {
+            InputStream stream = getAssets().open("public/" + path);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            String encoding = mime.startsWith("text/") || mime.equals("application/javascript")
+                    || mime.equals("application/json") || mime.equals("image/svg+xml") ? "utf-8" : null;
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
+        } catch (IOException missing) {
+            return null;
+        }
+    }
+
+    private static String shellMime(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".wasm")) return "application/wasm";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".txt")) return "text/plain";
+        if (lower.endsWith(".xml")) return "application/xml";
+        return "application/octet-stream";
     }
 }

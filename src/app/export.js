@@ -6,6 +6,7 @@ import {confirmHairExport,exportGroom,includeHairNotice} from '../hair-studio/ex
 import {isRigged} from '../rig/schema.js'
 import {boneNames} from '../rig/bone-names.js'
 import {preference} from './preferences.js'
+import {adaptiveTextureSize} from './adaptive-quality.js'
 import {download,slug} from './ui.js'
 import {assemblyProjectFiles} from './storage.js'
 import {zipSync,strToU8} from 'fflate'
@@ -88,7 +89,7 @@ async function exportStill(ctx,kind,download,names,textures,hair,cards){
   }
   if(kind==='maps'||kind==='faceMaps'){
     const {textureBundle}=await import('../studio/material-export.js')
-    const zip=await textureBundle(ctx.stage,ctx.resolution||2048,{state:s,faceOnly:kind==='faceMaps',
+    const zip=await textureBundle(ctx.stage,adaptiveTextureSize(ctx.resolution||2048),{state:s,faceOnly:kind==='faceMaps',
       progress:label=>ctx.dom.busy.textContent=label})
     return download(zip,name+(kind==='faceMaps'?'-face-maps':'-materials')+'.zip','application/zip')
   }
@@ -104,7 +105,7 @@ async function exportStill(ctx,kind,download,names,textures,hair,cards){
       else if(saved&&!hasProject)ctx.notify('Assembly exported. Save the editable project separately to keep imported sources.')
       return saved
     }
-    const bytes=await glb(ctx.stage,name,ctx.resolution,null,{...posedOptions,textures})
+    const bytes=await glb(ctx.stage,name,adaptiveTextureSize(ctx.resolution),null,{...posedOptions,textures})
     if(clothing)ctx.notify(wardrobeNote(reports.posed)+' Posed bind. Live cloth and skin response stay in Humanoit.')
     return download(bytes,name+'.glb','model/gltf-binary')
   })
@@ -131,7 +132,7 @@ export async function packAssembly(ctx,options=exportOptions(ctx)){
   const files={
     'measurements.csv':strToU8(measurements(ctx)),
     'preview.png':new Uint8Array(await (await capture(ctx)).arrayBuffer()),
-    'character.glb':await glb(ctx.stage,name,ctx.resolution,null,posedOptions)
+    'character.glb':await glb(ctx.stage,name,adaptiveTextureSize(ctx.resolution),null,posedOptions)
   }
   includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset,ctx.stage.figure.studio?.assetId)
   const curves=s.look.faceFidelity===true&&!['bake','none'].includes(s.look.fiberOutput)

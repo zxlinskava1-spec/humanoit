@@ -1,0 +1,154 @@
+import {preference,setPref} from './preferences.js'
+
+// Auto-detected quality is a launch-time choice. It never edits saved projects
+// or the Creator rendering profiles. Manual High restores the full path.
+export const qualityModes=[['auto','Auto (use device capability)'],['high','High'],['balanced','Balanced'],['performance','Performance']]
+const configurations={
+  high:{
+    label:'High',pixelRatio:2,renderScale:1,shadowMapSize:2048,shadowScale:1,shadows:true,
+    diffusion:true,transmissionScale:1,lodLimit:1,hairBudget:1,fiberQuality:null,
+    temporalSamples:5,animationFps:0,textureSize:Infinity,maxLoads:3,loadLimit:4
+  },
+  balanced:{
+    label:'Balanced',pixelRatio:1.5,renderScale:.85,shadowMapSize:1024,shadowScale:.75,shadows:true,
+    diffusion:true,transmissionScale:.6,lodLimit:1.35,hairBudget:.8,fiberQuality:'auto',
+    temporalSamples:3,animationFps:45,textureSize:1024,maxLoads:2,loadLimit:2
+  },
+  performance:{
+    label:'Performance',pixelRatio:1,renderScale:.7,shadowMapSize:512,shadowScale:.5,shadows:false,
+    diffusion:false,transmissionScale:.35,lodLimit:1.9,hairBudget:.55,fiberQuality:'low',
+    temporalSamples:1,animationFps:30,textureSize:512,maxLoads:1,loadLimit:1
+  }
+}
+const order=['performance','balanced','high']
+const lower=(a,b)=>order.indexOf(a)<order.indexOf(b)?a:b
+const softwareGPU=/(swiftshader|llvmpipe|software|basic render)/i
+const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|adreno [1-4]\d\d|powervr sgx|videocore)/i
+let state={
+  initialized:false,mode:'auto',detected:'high',tier:'high',
+  report:{memory:null,cores:null,gpu:''}
+}
+
+export function classifyDevice({memory=null,cores=null,gpu=''}={}){
+  let tier='high'
+  if(Number.isFinite(memory)&&memory>0){
+    if(memory<=3)tier='performance'
+    else if(memory<=4)tier=lower(tier,'balanced')
+  }
+  if(Number.isFinite(cores)&&cores>0){
+    if(cores<=2)tier='performance'
+    else if(cores<=4)tier=lower(tier,'balanced')
+  }
+  if(gpu){
+    if(softwareGPU.test(gpu))tier='performance'
+    else if(lowGPU.test(gpu))tier=lower(tier,'balanced')
+  }
+  return tier
+}
+
+function browser(){return typeof window!=='undefined'&&typeof navigator!=='undefined'}
+function gpuInfo(){
+  if(typeof document==='undefined')return ''
+  try{
+    const canvas=document.createElement('canvas')
+    const gl=canvas.getContext('webgl2')||canvas.getContext('webgl')
+    if(!gl)return ''
+    const ext=gl.getExtension('WEBGL_debug_renderer_info')
+    const renderer=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'').trim()
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return renderer.slice(0,160)
+  }catch{return ''}
+}
+function detect(){
+  let memory=null,cores=null
+  try{
+    const value=Number(navigator.deviceMemory)
+    if(Number.isFinite(value)&&value>0)memory=value
+  }catch{}
+  try{
+    const value=Number(navigator.hardwareConcurrency)
+    if(Number.isFinite(value)&&value>0)cores=value
+  }catch{}
+  const gpu=gpuInfo()
+  return {memory,cores,gpu,tier:classifyDevice({memory,cores,gpu})}
+}
+
+export function initAdaptiveQuality(){
+  if(!browser())return adaptiveSettings()
+  try{
+    if(!state.initialized){
+      state.initialized=true
+      const detected=detect()
+      state.detected=detected.tier
+      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu}
+    }
+    state.mode=preference('qualityMode')
+    state.tier=state.mode==='auto'?state.detected:state.mode
+    if(typeof document!=='undefined')document.documentElement.dataset.qualityTier=state.tier
+  }catch{state.tier='high'}
+  return adaptiveSettings()
+}
+
+export function adaptiveSettings(){
+  return configurations[state.tier]??configurations.high
+}
+export function qualityReport(){
+  if(browser()&&!state.initialized)initAdaptiveQuality()
+  return {
+    mode:state.mode,detected:state.detected,effective:state.tier,
+    memory:state.report.memory,cores:state.report.cores,gpu:state.report.gpu
+  }
+}
+export function setQualityMode(mode,{persist=true}={}){
+  if(!qualityModes.some(([id])=>id===mode))mode='auto'
+  if(persist)setPref('qualityMode',mode)
+  state.mode=mode
+  state.tier=mode==='auto'?state.detected:mode
+  if(typeof document!=='undefined')document.documentElement.dataset.qualityTier=state.tier
+  if(browser()){
+    try{window.dispatchEvent(new Event('humanoit-quality-change'))}catch{}
+  }
+  pumpLoads()
+  return adaptiveSettings()
+}
+
+export function adaptiveTextureSize(size){
+  if(!Number.isFinite(size)||size<=0)return size
+  return Math.min(size,adaptiveSettings().textureSize)
+}
+export function adaptiveLodLimit(limit){
+  return limit*adaptiveSettings().lodLimit
+}
+export function adaptiveHairBudget(limit){
+  return Math.round(limit*adaptiveSettings().hairBudget)
+}
+export function adaptiveFiberQuality(quality){
+  const cfg=adaptiveSettings()
+  if(!cfg.fiberQuality)return quality
+  if(cfg.fiberQuality==='low')return 'low'
+  return quality==='high'?'auto':quality||'auto'
+}
+export function adaptiveAnimationInterval(){
+  const fps=adaptiveSettings().animationFps
+  return fps>0?1000/fps:0
+}
+
+// Bound concurrent asset downloads so low-RAM devices do not hold many
+// partial response buffers at once. Cache hits and small requests still finish
+// in order without changing the reader API.
+let activeLoads=0
+const waits=[]
+function pumpLoads(){
+  while(waits.length&&activeLoads<adaptiveSettings().loadLimit)waits.shift()()
+}
+export function scheduleAdaptiveLoad(task){
+  return new Promise((resolve,reject)=>{
+    const run=async()=>{
+      activeLoads++
+      try{resolve(await task())}catch(error){reject(error)}
+      finally{activeLoads--;pumpLoads()}
+    }
+    if(activeLoads<adaptiveSettings().loadLimit)run()
+    else waits.push(run)
+  })
+}

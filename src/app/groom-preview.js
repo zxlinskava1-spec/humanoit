@@ -1,5 +1,6 @@
 import {attr,button,choose,div,h,info,pressed,span,tool} from './ui.js'
 import {textureSizes} from './preferences.js'
+import {adaptiveTextureSize} from './adaptive-quality.js'
 import './groom-preview.css'
 
 const paint=()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)))
@@ -151,7 +152,7 @@ export function previewBake(ctx){
   const dialog=attr(h('dialog','window groom-preview'),{'aria-label':'Preview bake'})
   const body=div('modal-main')
   const close=tool('X','Close bake preview',()=>dialog.close())
-  let backend='cpu',resolution=ctx.resolution
+  let backend='cpu',resolution=adaptiveTextureSize(ctx.resolution)
   const size=choose('Preview texture size',textureSizes,resolution,n=>{resolution=n;run(n)})
   const method=choose('Projection engine',[['cpu','CPU'],['gpu','GPU']],backend,id=>{
     backend=id
@@ -163,7 +164,7 @@ export function previewBake(ctx){
   dialog.onclose=()=>{preview?.dispose();preview=null;dialog.remove()}
   document.body.append(dialog)
   dialog.showModal()
-  run(ctx.resolution)
+  run(resolution)
 
   async function run(n){
     preview?.dispose();preview=null

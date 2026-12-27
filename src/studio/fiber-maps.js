@@ -4,6 +4,7 @@ import {fidelitySettings} from '../portrait/fidelity-settings.js'
 import {faceRootLookup,paintRoot,fiberGroups as layers} from './fiber-roots.js'
 import {hybridRibbons} from './fiber-hybrid.js'
 import {projectFibers} from './fiber-projection.js'
+import {adaptiveTextureSize} from '../app/adaptive-quality.js'
 
 const unit=v=>Math.max(0,Math.min(1,v))
 const byte=v=>Math.round(unit(v)*255)
@@ -94,7 +95,7 @@ export function bakeFaceGroom(stage,geometry,size,glb=false,projection={}){
   if(glb&&!hairs.length&&!retained.length&&!contacts.length)return
   const mode=settings.fiberBakeMode,reach=settings.fiberBakeReachMm,padding=glb?0:settings.fiberBakePadding
   const atlas=projectFibers(geometry,hairs,{size,reach,mode,padding,...projection})
-  const rootSize=settings.fiberRootSize,footprint=settings.fiberRootPixels
+  const rootSize=adaptiveTextureSize(settings.fiberRootSize),footprint=settings.fiberRootPixels
   const warnings=[]
   if(missingUV)warnings.push(missingUV+' missing root coordinates. These follicles are omitted from root masks.')
   if(atlas.overlaps)warnings.push(atlas.overlaps+' overlapping UV samples. Nearest depth wins, with face order breaking ties.')

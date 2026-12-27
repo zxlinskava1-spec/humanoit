@@ -5,6 +5,7 @@ import {atlasSampler} from './fiber-atlas.js'
 import {fiberPoseGLSL,poseRibbon} from './fiber-pose.js'
 import {groomVisibility} from './fiber-visibility.js'
 import {applyLashSlot} from '../studio/material-slots.js'
+import {adaptiveFiberQuality} from '../app/adaptive-quality.js'
 
 const clamp=x=>Math.max(0,Math.min(1,x))
 const fraction=(look,key,fallback=0)=>clamp((look[key]??fallback)*.01)
@@ -393,7 +394,7 @@ export function lightFibers(mesh,look,layer){
   u.fiberRoot.value=visibility?.shadow===false?0:fraction(look,layer+'RootShadow',40)
   u.fiberDebug.value=shadowOnly?0:Math.max(0,['off','roots','direction','density','visibility'].indexOf(look.fiberDebug))
   u.fiberFade.value=0
-  u.quality=look.fiberQuality??'auto'
+  u.quality=adaptiveFiberQuality(look.fiberQuality??'auto')
   const length=layer==='mustache'&&(look.mustacheLengthMm??-1)<0?look.beardLengthMm:look[layer+'LengthMm']
   u.length=length??1
   return mesh

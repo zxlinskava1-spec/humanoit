@@ -2,11 +2,32 @@ import {packVersion} from '../platform/host.js'
 import {isolatedModel} from './isolated.js'
 import {fittedMaterials} from './fitted-mesh.js'
 import {componentRoute} from './components.js'
+import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 const networks=['body','face','skinning','pose','detail']
+const startupFiles=['model.json','calibration.bin','layout.bin','lining.bin',...networks.map(n=>n+'.student')]
+
+// Keep only a few files in flight at once and report progress after each one.
+// Low-memory devices use one connection so response buffers are not stacked.
+async function staged(get,onProgress){
+  const limit=Math.max(1,Math.min(startupFiles.length,adaptiveSettings().maxLoads))
+  const results=new Array(startupFiles.length)
+  let next=0,done=0
+  async function worker(){
+    while(next<startupFiles.length){
+      const index=next++
+      results[index]=await get(startupFiles[index])
+      done++
+      try{onProgress?.(done,startupFiles.length,startupFiles[index])}catch{}
+    }
+  }
+  await Promise.all(Array.from({length:limit},worker))
+  return results
+}
+
 let pending
-export function session(get){
-  if(!pending)pending=Promise.all(['model.json','calibration.bin','layout.bin','lining.bin',...networks.map(n=>n+'.student')].map(n=>get(n)))
+export function session(get,onProgress){
+  if(!pending)pending=staged(get,onProgress)
     .then(([json,calibration,layout,lining,...layers])=>{
       const spec=JSON.parse(new TextDecoder().decode(json))
       const materials=fittedMaterials(layout,lining)

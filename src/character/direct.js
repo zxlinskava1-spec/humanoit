@@ -34,9 +34,9 @@ export async function nativeMask(id){
   if(![1,2].includes(channels)||bytes.length!==1+size*size*channels)throw Error('Invalid transferred makeup mask')
   return {size,channels,data:bytes.subarray(1)}
 }
-export async function readComponent(id,signal){
+export async function readComponent(id,signal,onProgress){
   if(isolated){
-    const model=await session(get)
+    const model=await session(get,onProgress)
     signal?.throwIfAborted()
     if(!Object.hasOwn(model,id))throw Error('Unknown character component')
     const component=Object.defineProperties({},Object.getOwnPropertyDescriptors(model[id]))

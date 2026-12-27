@@ -1,5 +1,6 @@
 import {Frustum,Sphere,Matrix4,Vector4} from 'three'
 import {previewIndexBuffer} from './preview-index.js'
+import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 export function choosePatch(patch,pixelsPerMetre,limit){
   const {levels,level=-1}=patch
@@ -42,7 +43,7 @@ function install(mesh,record){
     const scale=mesh.matrixWorld.getMaxScaleOnAxis()
     const focal=.5*height*Math.abs(camera.projectionMatrix.elements[5])*scale
     const sphere=geo.boundingSphere
-    const limit=(changed?.22:.38)*(camera.userData.previewError||1)
+    const limit=(changed?.22:.38)*(camera.userData.previewError||1)*adaptiveSettings().lodLimit
     let rebuild=false
     for(const p of patches){
       if(!p.levels.length)continue

@@ -4,6 +4,7 @@ import {frameBudget} from './frame-budget.js'
 import * as T from 'three'
 import {vertexShader,glareShader,compositeShader,resolveShader} from './quality-glsl.js'
 import {currentQuality,renderDimensions} from './quality.js'
+import {adaptiveSettings} from '../app/adaptive-quality.js'
 
 const sceneSamples=[[0,0],[.375,.125],[-.125,.375],[-.375,-.125],[.125,-.375]]
 const shader=(fragmentShader,bindings)=>{
@@ -78,7 +79,7 @@ export function qualityPipeline(renderer,restoreMaterials){
   }
   function apply(appearance){
     const profile=currentQuality(appearance?.quality)
-    const shadows=profile?.flags.bDynamicShadows!==false
+    const shadows=adaptiveSettings().shadows&&profile?.flags.bDynamicShadows!==false
     if(renderer.shadowMap.enabled!==shadows){
       renderer.shadowMap.enabled=shadows
       renderer.shadowMap.needsUpdate=true
@@ -94,8 +95,10 @@ export function qualityPipeline(renderer,restoreMaterials){
     const dragging=adaptive&&orbit.state>=0
     const pressure=adaptive?budget.begin(dragging):0
     function paint(level){
+      const cfg=adaptiveSettings()
       const transmission=renderer.transmissionResolutionScale
-      renderer.transmissionResolutionScale=level?Math.min(transmission,.5):transmission
+      const limit=still?1:cfg.transmissionScale
+      renderer.transmissionResolutionScale=Math.min(transmission,level?Math.min(.5,limit):limit)
       camera.userData.dragging=dragging
       camera.userData.previewError=1+.18*level
       stats.pressure=level
@@ -114,15 +117,17 @@ export function qualityPipeline(renderer,restoreMaterials){
   }
   function renderScene(scene,camera,orbit,look,still,pressure,output){
     const profile=currentQuality(look?.quality)
+    const cfg=adaptiveSettings()
     const canvas=renderer.domElement
     const desired=pressure===4?.625:pressure===3?.72:pressure===2?.86:1
-    const scale=stats.scale=Math.max(desired,Math.min(1,1.25/renderer.getPixelRatio()))
+    const pressureScale=Math.max(desired,Math.min(1,1.25/renderer.getPixelRatio()))
+    const scale=stats.scale=still||output?pressureScale:Math.min(pressureScale,cfg.renderScale)
     camera.userData.previewScale=scale
     if(scale<1&&evict){clearTimeout(evict);evict=0}
     if(scale===1&&!evict&&(fast[0].width>1||display.width>1))evict=setTimeout(trim,12000)
     const [frame,temp,light]=scale<1?fast:full
     const settings=look?.realisticShading
-    const scatter=settings?.diffusion>0&&profile?.flags.bSubsurfaceScattering!==false
+    const scatter=settings?.diffusion>0&&profile?.flags.bSubsurfaceScattering!==false&&cfg.diffusion
     if(diffusion&&!scatter){diffusion.dispose();diffusion=null}
     if(output||!profile&&scale===1&&!scatter){
       stats.width=canvas.width;stats.height=canvas.height;stats.samples=1;stats.processing=false
@@ -148,7 +153,7 @@ export function qualityPipeline(renderer,restoreMaterials){
     active=true
     const {flags:f,post:p,optics:o}=profile
     const [w,h]=renderDimensions(canvas.width*scale,canvas.height*scale,profile,renderer.capabilities.maxTextureSize,still)
-    const canAccumulate=f.bTemporalAA&&!camera.userData.dragging&&!pressure&&!still&&w*h<=6000000
+    const canAccumulate=f.bTemporalAA&&cfg.temporalSamples>1&&!camera.userData.dragging&&!pressure&&!still&&w*h<=6000000
     if(frame.width!==w||frame.height!==h)valid=false
     frame.setSize(w,h)
     // Three replaces an attached DepthTexture on a render target resize.
@@ -249,7 +254,7 @@ export function qualityPipeline(renderer,restoreMaterials){
         try{pass(resolve,buffer[0])}finally{renderer.setRenderTarget(output)}
       }
       sample()
-      if(refinements<sceneSamples.length)request=requestAnimationFrame(step)
+      if(refinements<Math.min(sceneSamples.length,adaptiveSettings().temporalSamples))request=requestAnimationFrame(step)
     }
     sample()
     // Restart on motion. Never accumulate a stale silhouette across a rig
