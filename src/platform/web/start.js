@@ -54,8 +54,9 @@ export async function openWebWorkspace(entry){
     await readComponent('body')
     view.ready()
     return true
-  }catch{
-    await view.wait('Could not load the character files. Check the connection and try again.','Try again')
+  }catch(error){
+    const reason=error?.message||String(error)
+    await view.wait('Could not load the character files. Check the connection and try again. Error: '+reason,'Try again')
     location.reload()
     return false
   }

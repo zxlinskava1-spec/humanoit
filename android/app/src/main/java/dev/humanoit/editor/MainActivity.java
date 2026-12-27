@@ -1,38 +1,119 @@
 package dev.humanoit.editor;
 
-import android.net.Uri;
 import android.os.Bundle;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.regex.Pattern;
+import java.util.Collections;
 
 /**
- * The web build loads character and library files from same-origin paths
- * (/character/ and /library/). On Android those paths are served by streaming
- * them live from humanoit.dev. Nothing is cached or bundled, so the app always
- * behaves like the online browser version.
+ * Loads the live site directly in the WebView (configured with server.url).
+ * The injected script adds request details below the character loading error
+ * so a failure is visible without a device log.
  */
 public class MainActivity extends BridgeActivity {
-    private static final String CHARACTER_BASE = "https://humanoit.dev/character/";
-    private static final String LIBRARY_BASE = "https://humanoit.dev/library/";
-    private static final int CONNECT_TIMEOUT_MS = 15000;
-    private static final int READ_TIMEOUT_MS = 90000;
-    private static final int MAX_REDIRECTS = 5;
-    private static final Pattern SHA256_HEX = Pattern.compile("^[0-9a-f]{64}$");
+    private static final String APP_URL = "https://humanoit.dev/";
+    private static final String APP_ORIGIN = "https://humanoit.dev";
+
+    private static final String DIAGNOSTIC_SCRIPT = """
+            (function(){
+              if(window.__humanoitLoadDiagnostics)return;
+              window.__humanoitLoadDiagnostics=true;
+              var events=[];
+              function assetPath(url){
+                try{
+                  var u=new URL(url,location.href);
+                  if(u.origin===location.origin&&(u.pathname.indexOf('/character/')===0||u.pathname.indexOf('/library/')===0))return u.pathname;
+                }catch(e){}
+                return '';
+              }
+              var observer=null,scheduled=false;
+              function schedule(){
+                if(scheduled)return;
+                scheduled=true;
+                if(typeof requestAnimationFrame==='function')requestAnimationFrame(function(){scheduled=false;render();});
+                else setTimeout(function(){scheduled=false;render();},50);
+              }
+              function add(event){
+                events.push(event);
+                if(events.length>24)events.shift();
+                schedule();
+              }
+              var originalFetch=window.fetch;
+              if(typeof originalFetch==='function'){
+                window.fetch=function(input,init){
+                  var raw='';
+                  try{raw=typeof input==='string'?input:(input&&input.url)||String(input);}catch(e){}
+                  var path=assetPath(raw);
+                  var result=originalFetch.apply(this,arguments);
+                  if(!path)return result;
+                  return result.then(function(response){
+                    var type='',length='';
+                    try{type=response.headers.get('content-type')||'';length=response.headers.get('content-length')||'';}catch(e){}
+                    add({path:path,status:response.status,type:type,length:length});
+                    return response;
+                  },function(error){
+                    add({path:path,status:'network error',error:(error&&error.message)||String(error)});
+                    throw error;
+                  });
+                };
+              }
+              window.addEventListener('error',function(event){
+                add({path:'script error',status:'',error:(event&&event.message)||'Unknown error'});
+              });
+              window.addEventListener('unhandledrejection',function(event){
+                var reason=event&&event.reason;
+                add({path:'promise error',status:'',error:(reason&&(reason.message||String(reason)))||'Unknown error'});
+              });
+              function render(){
+                try{
+                  var status=document.querySelector('#loading [role=status]');
+                  if(!status)return;
+                  var text=status.textContent||'';
+                  if(text.indexOf('Could not load')===-1)return;
+                  var box=document.getElementById('humanoit-load-details');
+                  if(!box){
+                    box=document.createElement('pre');
+                    box.id='humanoit-load-details';
+                    box.style.cssText='max-width:min(680px,92vw);margin:10px auto 0;padding:8px 10px;text-align:left;white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,monospace;color:#ffb492;background:rgba(0,0,0,.25);border:1px solid rgba(255,180,146,.35);border-radius:6px';
+                    status.parentNode.appendChild(box);
+                  }
+                  var lines=['Load details (Android app)','Page: '+location.href,'Online: '+navigator.onLine];
+                  if(events.length){
+                    for(var i=0;i<events.length;i++){
+                      var e=events[i],line=e.path;
+                      if(e.status!==''&&e.status!==undefined)line+=' -> '+e.status;
+                      if(e.type)line+=' / '+e.type;
+                      if(e.length)line+=' / length '+e.length;
+                      if(e.error)line+=' / '+e.error;
+                      lines.push(line);
+                    }
+                  }else{
+                    lines.push('No /character/ or /library/ request was captured.');
+                  }
+                  box.textContent=lines.join('\\n');
+                  if(observer){observer.disconnect();observer=null;}
+                }catch(e){}
+              }
+              function watch(){
+                try{
+                  if(window.MutationObserver&&document.documentElement){
+                    observer=new MutationObserver(schedule);
+                    observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+                  }
+                }catch(e){}
+                render();
+              }
+              if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch);
+              else watch();
+            })();
+            """;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -44,114 +125,26 @@ public class MainActivity extends BridgeActivity {
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                WebViewCompat.addDocumentStartJavaScript(
+                        webView, DIAGNOSTIC_SCRIPT, Collections.singleton(APP_ORIGIN));
+            } catch (Exception ignored) {
+                // The onPageFinished hook below still reports load errors.
+            }
+        }
+
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                WebResourceResponse proxied = proxyLiveAsset(request);
-                if (proxied != null) return proxied;
-                return super.shouldInterceptRequest(view, request);
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && url.startsWith(APP_ORIGIN)) {
+                    view.evaluateJavascript(DIAGNOSTIC_SCRIPT, null);
+                }
             }
         });
-    }
 
-    private static WebResourceResponse proxyLiveAsset(WebResourceRequest request) {
-        if (request == null || !"GET".equalsIgnoreCase(request.getMethod())) return null;
-        Uri url = request.getUrl();
-        if (url == null) return null;
-        if (!"localhost".equals(url.getHost())) return null;
-        String path = url.getPath();
-        if (path == null) return null;
-
-        if (path.startsWith("/character/")) {
-            String key = path.substring("/character/".length());
-            if (key.isEmpty() || key.contains("..") || key.startsWith("/") || key.contains("\\")) {
-                return notFound("Invalid character path.");
-            }
-            return fetchLive(CHARACTER_BASE + key, path);
-        }
-        if (path.startsWith("/library/")) {
-            String sha = path.substring("/library/".length());
-            if (!SHA256_HEX.matcher(sha).matches()) {
-                return notFound("Invalid library path.");
-            }
-            return fetchLive(LIBRARY_BASE + sha, path);
-        }
-        return null;
-    }
-
-    private static WebResourceResponse fetchLive(String remoteUrl, String requestPath) {
-        String current = remoteUrl;
-        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(current);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
-                conn.setInstanceFollowRedirects(false);
-                conn.setRequestProperty("Accept-Encoding", "identity");
-
-                int code = conn.getResponseCode();
-                if (code == HttpURLConnection.HTTP_MOVED_PERM
-                        || code == HttpURLConnection.HTTP_MOVED_TEMP
-                        || code == HttpURLConnection.HTTP_SEE_OTHER
-                        || code == 307
-                        || code == 308) {
-                    String location = conn.getHeaderField("Location");
-                    conn.disconnect();
-                    if (location == null || location.isEmpty()) {
-                        return notFound("Bad upstream redirect.");
-                    }
-                    current = new URL(url, location).toString();
-                    continue;
-                }
-                if (code != HttpURLConnection.HTTP_OK) {
-                    closeQuietly(conn.getErrorStream());
-                    conn.disconnect();
-                    return notFound("Upstream returned HTTP " + code + ".");
-                }
-
-                Map<String, String> headers = new HashMap<>();
-                headers.put("Cache-Control", "no-store");
-                headers.put("Cross-Origin-Resource-Policy", "same-origin");
-                headers.put("X-Content-Type-Options", "nosniff");
-                String length = conn.getHeaderField("Content-Length");
-                if (length != null) headers.put("Content-Length", length);
-
-                String contentType = conn.getContentType();
-                String mime = contentType != null ? contentType.split(";")[0].trim().toLowerCase() : "";
-                if (mime.isEmpty()) mime = mimeFor(requestPath);
-                boolean isJson = mime.contains("json");
-                InputStream stream = conn.getInputStream();
-                return new WebResourceResponse(mime, isJson ? "UTF-8" : null, code, "OK", headers, stream);
-            } catch (Exception e) {
-                if (conn != null) conn.disconnect();
-                return notFound("Could not reach the character server.");
-            }
-        }
-        return notFound("Too many upstream redirects.");
-    }
-
-    private static WebResourceResponse notFound(String message) {
-        byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
-        Map<String, String> headers = new HashMap<>();
-        headers.put("Cache-Control", "no-store");
-        headers.put("Content-Length", String.valueOf(bytes.length));
-        return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(bytes));
-    }
-
-    private static String mimeFor(String key) {
-        if (key.endsWith(".json")) return "application/json";
-        if (key.endsWith(".gz")) return "application/gzip";
-        return "application/octet-stream";
-    }
-
-    private static void closeQuietly(InputStream stream) {
-        if (stream == null) return;
-        try {
-            stream.close();
-        } catch (IOException ignored) {
-        }
+        // Load again so the document-start script is active for the first character request.
+        webView.loadUrl(APP_URL);
     }
 }

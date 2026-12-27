@@ -3,6 +3,7 @@
   "appName": "Humanoit",
   "webDir": "output/web",
   "server": {
+    "url": "https://humanoit.dev",
     "androidScheme": "https",
     "hostname": "localhost"
   },
