@@ -6,6 +6,22 @@ import {vertexShader,glareShader,compositeShader,resolveShader} from './quality-
 import {currentQuality,renderDimensions} from './quality.js'
 import {adaptiveSettings} from '../app/adaptive-quality.js'
 
+// Pressure steps multiply the tier render scale, so every step lowers the
+// buffer. A drag also caps the beauty buffer to a pixel budget. A large
+// canvas then starts light on the first drag frame instead of waiting for
+// the pressure controller to react.
+export const dragPixelBudget=500000
+export function adaptiveScale({pressure=0,renderScale=1,screenPercentage=100,width=0,height=0,dragging=false,still=false}={}){
+  if(still)return 1
+  const step=pressure<=0?1:pressure===1?.84:pressure===2?.72:pressure===3?.6:.5
+  let scale=Math.min(1,Math.max(0,renderScale))
+  if(dragging&&width>0&&height>0){
+    const pct=Math.max(.01,screenPercentage/100)
+    const pixels=width*pct*height*pct
+    if(pixels>dragPixelBudget)scale=Math.min(scale,Math.sqrt(dragPixelBudget/pixels))
+  }
+  return Math.max(1e-3,scale*step)
+}
 const sceneSamples=[[0,0],[.375,.125],[-.125,.375],[-.375,-.125],[.125,-.375]]
 const shader=(fragmentShader,bindings)=>{
   const uniforms=Object.fromEntries(Object.entries(bindings).map(([k,value])=>[k,{value}]))
@@ -128,12 +144,10 @@ export function qualityPipeline(renderer,restoreMaterials){
     const profile=currentQuality(look?.quality)
     const cfg=adaptiveSettings()
     const canvas=renderer.domElement
-    const desired=pressure===4?.625:pressure===3?.72:pressure===2?.86:1
-    // The previous floor (1.25 / pixel ratio) stopped reductions on common
-    // 1.0-1.5 density screens. Keep a fixed minimum so sustained slow drags
-    // can lower the buffer, then restore full size after release.
-    const pressureScale=Math.max(desired,Math.min(1,.66))
-    const scale=stats.scale=still||output?pressureScale:Math.min(pressureScale,cfg.renderScale)
+    const screenPercentage=profile?.flags.bPreviewingScreenPercentage?profile.flags.PreviewScreenPercentage:100
+    const scale=stats.scale=still||output?1:adaptiveScale({pressure,renderScale:cfg.renderScale,
+      screenPercentage,width:canvas.width,height:canvas.height,
+      dragging:camera.userData.dragging,still})
     camera.userData.previewScale=scale
     if(scale<1&&evict){clearTimeout(evict);evict=0}
     if(scale===1&&!evict&&(fast[0].width>1||display.width>1))evict=setTimeout(trim,12000)

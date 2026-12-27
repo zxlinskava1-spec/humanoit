@@ -4,6 +4,7 @@ import {PlaneGeometry} from 'three'
 import {buildPatches} from '../../src/clothing/preview-patches.js'
 import {choosePatch} from '../../src/clothing/preview-geometry.js'
 import {frameBudget,pressureController} from '../../src/studio/frame-budget.js'
+import {adaptiveScale} from '../../src/studio/quality-pipeline.js'
 import {tearMip} from '../../src/clothing/tear-mip.js'
 import {spanBudget,strandScale,sameScale,movingBudget} from '../../src/hair-studio/strand-budget.js'
 import {envelope} from '../../src/motion/preview-bounds.js'
@@ -37,6 +38,31 @@ test('patch refinement has a stable band and a hard upper limit',()=>{
   assert.equal(p.level,0)
   assert.equal(choosePatch(p,350,.38),0)
   assert.equal(choosePatch(p,390,.38),-1)
+})
+
+test('every pressure step lowers the render scale on every quality tier',()=>{
+  for(const renderScale of [1,.85,.7]){
+    let last=Infinity
+    for(let pressure=0;pressure<=4;pressure++){
+      const scale=adaptiveScale({pressure,renderScale})
+      assert.ok(scale<last,`pressure ${pressure} did not lower scale ${scale} from ${last}`)
+      last=scale
+    }
+    assert.ok(last>0&&last<=renderScale*.5+1e-9)
+  }
+})
+
+test('a drag caps the beauty buffer to a pixel budget and stills stay full size',()=>{
+  // 1920x1200 canvas at the High profile's 70% screen percentage.
+  const big={renderScale:.85,screenPercentage:70,width:1920,height:1200,dragging:true}
+  const scale=adaptiveScale(big)
+  const beautyPixels=1920*.7*scale*1200*.7*scale
+  assert.ok(beautyPixels<=500000+1,`drag beauty ${beautyPixels} exceeds budget`)
+  assert.ok(scale<.85)
+  assert.ok(adaptiveScale({...big,pressure:1})<scale)
+  assert.equal(adaptiveScale({...big,still:true}),1)
+  // A smaller canvas is not reduced by the budget.
+  assert.equal(adaptiveScale({...big,width:800,height:600}),.85)
 })
 
 test('only sustained work changes the budget, and quiet frames recover it',()=>{
