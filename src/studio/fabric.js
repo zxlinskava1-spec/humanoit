@@ -17,6 +17,7 @@ import {keyDiskReceiver} from './key-disk.js'
 import {inheritSource} from './material-slots.js'
 import {createOverrides,overrideGLSL} from './overrides.js'
 import {currentQuality} from './quality.js'
+import {lookDevUniform,syncLookDev} from './look-dev.js'
 import {lipField,lipTextures} from '../portrait/vermilion.js'
 import * as T from 'three'
 import {smooth} from '../math/mesh.js'
@@ -241,6 +242,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
 }`
 
 export async function createSurface(body,{studio=false}={}){
+  syncLookDev()
   const complexion=complexionUniforms(),skin=skinMaterial(complexion)
   const overrides=createOverrides(),makeup=makeupMaterial(),slots=slotSurface()
   const motion=skinMotion(overrides.posed)
@@ -249,7 +251,7 @@ export async function createSurface(body,{studio=false}={}){
     studioFabric:{value:new T.Color()},studioOpacity:{value:1},animePreview:{value:false},...animeUniforms(),
     animeHead:{value:false},animeViewToHead:{value:new T.Matrix4()},animeJawOpen:{value:0},
     studioClayTint:{value:new T.Color()},studioClayRoughness:{value:.63},
-    ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
+    ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},lookDev:lookDevUniform,
     shinDefinition:{value:0},
     calfForce:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
     calfFit:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},

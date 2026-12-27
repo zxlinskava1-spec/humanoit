@@ -1,5 +1,6 @@
 import {BufferAttribute,Color,Vector3,Vector4} from 'three'
 import {cuticleShader} from './finger-cuticle.js'
+import {lookDevUniform,syncLookDev} from '../studio/look-dev.js'
 import {clamp,smooth} from '../math/mesh.js'
 
 const films=new WeakMap()
@@ -8,6 +9,7 @@ const films=new WeakMap()
 // cast shadow stay in place when a lamp or the viewing direction changes.
 const functions=`
 varying vec4 vNailGap, vPalm;
+uniform float lookDev;
 uniform vec3 edgeDelta, palmColor;
 uniform float nailClarity, nailBacking;
 vec3 throughLight=vec3(0.);
@@ -19,6 +21,17 @@ void plateDirect(IncidentLight lamp,vec3 P,vec3 N,vec3 V,vec3 coat,
     M.clearcoatRoughness=max(.235,M.clearcoatRoughness);
   #endif
   RE_Direct_Physical(lamp,P,N,V,coat,M,reflected);
+  if(lookDev>.5){
+    // High-tier keratin sheen: a soft grazing lobe separate from the
+    // polished clearcoat and the tinted skin around the plate.
+    float edge=pow(1.-saturate(dot(N,V)),3.);
+    #ifdef USE_CLEARCOAT
+      float coatStrength=M.clearcoat;
+    #else
+      float coatStrength=0.;
+    #endif
+    reflected.directSpecular+=lamp.color*edge*(.035+.12*coatStrength)*sqrt(max(M.diffuseColor,vec3(0.)));
+  }
   throughLight+=lamp.color*(.25*RECIPROCAL_PI*pow2(1.-dot(N,lamp.direction)));
 }
 #undef RE_Direct
@@ -93,11 +106,12 @@ outgoingLight/=1.-pass;
 `
 
 export function nailFilm(body,map,thickness){
+  syncLookDev()
   const name=key=>body.jointNames.indexOf(key+(map.side==='left'?'_r':'_l'))*3
   const wrist=name('hand'),middle=name('middle_01'),index=name('index_01'),little=name('pinky_01')
   const a=new Vector3(),b=new Vector3()
   const center=new Vector4(0,0,0,0)
-  const uniforms={skinDisc:{value:center},palmColor:{value:new Color()},edgeDelta:{value:new Vector3()},nailClarity:{value:0},nailBacking:{value:1}}
+  const uniforms={skinDisc:{value:center},palmColor:{value:new Color()},edgeDelta:{value:new Vector3()},nailClarity:{value:0},nailBacking:{value:1},lookDev:lookDevUniform}
   function update(joints,{origin,x,y,z}){
     if(!joints||Math.min(wrist,middle,index,little)<0||Math.max(wrist,middle,index,little)+2>=joints.length){center.w=0;return}
     const radius=.7*a.fromArray(joints,index).distanceTo(b.fromArray(joints,little))

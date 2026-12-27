@@ -1,4 +1,5 @@
 import {pullContourGLSL} from './pull-contour.js'
+import {shaderOptions,fabricLookDev} from './shader-settings.js'
 import {tearGLSL,applyTearsGLSL} from './shader-tears.js'
 import {stockingFoldsGLSL} from './shader-folds.js'
 import {twillSurface} from './shader-twill.js'
@@ -70,6 +71,12 @@ export function knitShadowShader({vertexShader,fragmentShader}){
   }
 }
 
+// Generated from fabricLookDev so every fabric preset has a response.
+const fabricResponse=shaderOptions.map(([id])=>{
+  const value=fabricLookDev[id]??{sheen:.5,anisotropy:.5}
+  return `  if(kind==FAB_${id.toUpperCase()})return vec2(${value.sheen.toFixed(3)},${value.anisotropy.toFixed(3)});`
+}).join('\n')
+
 // Material UVs are in metres at rest. The rendering mesh carries signed
 // elongation, damage, normalized contact and physical lift from the solver.
 // No frame-dependent noise: glints and broken rows move with their yarn.
@@ -95,7 +102,7 @@ varying vec4 vFabricRegion;
 `
 function declarations(fields,options){
   const types={color:'vec3',boolean:'bool',number:'float',texture:'sampler2D'}
-  const lines=['uniform int g_kind, g_diagnostic;','uniform float g_regionFoot, g_legOpacity;','uniform bool g_regionBand, g_ribbon;']
+  const lines=['uniform int g_kind, g_diagnostic;','uniform float g_regionFoot, g_legOpacity, g_lookDev;','uniform bool g_regionBand, g_ribbon;']
   options.forEach(([id],i)=>lines.push('const int FAB_'+id.toUpperCase()+' = '+i+';'))
   for(const [key,field] of fields){
     if(['color','roughness','metalness','opacity'].includes(key))continue
@@ -131,6 +138,10 @@ float clothRandom(vec2 q){
 float clothResolved(vec2 coord){
   vec2 d=fwidth(coord);
   return 1.-smoothstep(.23,.81,max(d.x,d.y));
+}
+vec2 clothLookDevResponse(int kind){
+${fabricResponse}
+  return vec2(.5,.5);
 }
 #ifdef CLOTH_STOCKING
 // Successive courses interlock half a stitch apart. At a glancing view the
@@ -312,6 +323,21 @@ void clothDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
   const in vec3 view,const in vec3 ccNormal,const in PhysicalMaterial mat,
   inout ReflectedLight reflected){
   RE_Direct_Physical(light,p,n,view,ccNormal,mat,reflected);
+  if(g_lookDev>.5){
+    // High-tier cloth response for every fabric kind: a grazing Fresnel
+    // fuzz tinted by the dye, plus a narrow strand lobe for satin-like
+    // weaves. Lower tiers skip this block entirely.
+    float ldGrazing=1.-saturate(dot(n,view));
+    vec2 ldResponse=clothLookDevResponse(g_kind);
+    vec3 ldTint=mix(vec3(1.),sqrt(max(vec3(0.),mat.diffuseColor)),.55);
+    float ldWrap=saturate(.38+.62*dot(light.direction,n));
+    float ldFuzz=pow(ldGrazing,2.6);
+    reflected.directSpecular+=light.color*ldTint*(ldResponse.x*ldFuzz*(.045+.13*ldWrap));
+    vec3 ldHalf=clothUnit(view+light.direction);
+    float ldWidth=mix(.2,.85,1.-mat.roughness)*max(.2,ldResponse.y);
+    float ldAniso=clothLobe(ldHalf,n,mix(-.18,.22,ldResponse.y),ldWidth);
+    reflected.directSpecular+=light.color*ldTint*(ldResponse.y*.1*ldAniso*saturate(dot(light.direction,n)));
+  }
   if(clothSheen<=0.&&clothPearl<=0.&&clothRim<=0.&&clothSparkle<=0.)return;
   vec3 h=clothUnit(view+light.direction);
   float diffuseFacing=saturate(dot(light.direction,n));

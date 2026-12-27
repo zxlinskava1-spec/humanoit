@@ -16,6 +16,17 @@ const presets={
   brushedKnit:['Brushed knit','#947365',1,.91],
   washedTwill:['Washed twill','#466482',1,.79]
 }
+// High-tier fabric response. Sheen is the grazing Fresnel fuzz of the
+// yarn; anisotropy is the narrow strand highlight across the grain.
+// One table serves every clothing option through the shared material.
+export const fabricLookDev={
+  hosiery:{sheen:.9,anisotropy:.88},silk:{sheen:1,anisotropy:.9},satin:{sheen:.95,anisotropy:.88},
+  velvet:{sheen:1.15,anisotropy:.18},wool:{sheen:1.05,anisotropy:.1},
+  brushedKnit:{sheen:.95,anisotropy:.14},fineWoven:{sheen:.72,anisotropy:.74},
+  washedTwill:{sheen:.5,anisotropy:.56},woven:{sheen:.55,anisotropy:.5},
+  jersey:{sheen:.68,anisotropy:.55},rib:{sheen:.8,anisotropy:.3},
+  denim:{sheen:.42,anisotropy:.38},leather:{sheen:.36,anisotropy:.18},lace:{sheen:.62,anisotropy:.5}
+}
 // Optical properties only. A pattern can keep its existing mechanical
 // fabric, dye and maps while changing the structure of the exposed yarn.
 const textiles={

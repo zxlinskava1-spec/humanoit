@@ -66,6 +66,7 @@ uniform float fiberBlend;
 uniform sampler2D skinDiffusion;
 uniform vec2 skinRenderFlags;
 uniform vec4 skinSpread,skinBack,skinLight;
+uniform float lookDev;
 float skinExposure,skinWeight,skinOilWeight,skinFilmWidth,skinCurvature,skinFuzzWeight,earRecess;
 vec3 skinMacroNormal,skinEnergy;
 vec3 diffuseProfile(float cosine,vec3 curvature){
@@ -87,9 +88,22 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   // Mix two complete GGX lobes with a common Fresnel response.
   PhysicalMaterial oilMat=mat;
   oilMat.roughness=min(mat.roughness,skinFilmWidth);
-  vec3 base=BRDF_GGX_Multiscatter(L,V,N,mat);
-  vec3 oil=BRDF_GGX(L,V,N,oilMat);
-  vec3 sheen=mix(base,oil,skinWeight*skinOilWeight);
+  vec3 base,oil;
+  if(lookDev>.5){
+    // Look-dev tier: the deeper tissue lobe follows a smoothed surface
+    // normal and a slightly broader roughness. Pores, creases and oil
+    // then modulate the tight film lobe without breaking the soft base.
+    PhysicalMaterial tissueMat=mat;
+    tissueMat.roughness=clamp(mat.roughness*1.08,.25,.95);
+    base=BRDF_GGX_Multiscatter(L,V,normalize(mix(N,skinMacroNormal,.55)),tissueMat);
+    oil=BRDF_GGX(L,V,N,oilMat);
+  }else{
+    base=BRDF_GGX_Multiscatter(L,V,N,mat);
+    oil=BRDF_GGX(L,V,N,oilMat);
+  }
+  float filmWeight=skinWeight*skinOilWeight;
+  if(lookDev>.5)filmWeight=saturate(filmWeight*(1.+.22*pow(1.-saturate(dot(N,V)),2.)));
+  vec3 sheen=mix(base,oil,filmWeight);
   // Leave the broad tissue response under a smoother mobile surface film.
   // Occlusion at the contact seam is applied after direct lighting.
   float film=lipCoating(vForm);
@@ -140,6 +154,11 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
 
   float fuzz=pow(1.-saturate(dot(skinMacroNormal,V)),3.)*(.14+.86*max(t,0.));
   sum.directSpecular+=light.color*fuzz*skinFuzzWeight*.19*skinWeight;
+  // A second, wider vellus lobe carries peach fuzz at grazing angles.
+  if(lookDev>.5){
+    float velvet=pow(1.-saturate(dot(skinMacroNormal,V)),4.);
+    sum.directSpecular+=light.color*velvet*skinFuzzWeight*.11*skinWeight*max(t,0.);
+  }
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Dermal

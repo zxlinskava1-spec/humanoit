@@ -18,6 +18,7 @@ import {fitGate,readOptics} from './optics.js'
 import {qualityPipeline} from './quality-pipeline.js'
 import {attachPerfMonitor} from './perf-monitor.js'
 import {adaptiveSettings} from '../app/adaptive-quality.js'
+import {syncLookDev} from './look-dev.js'
 
 // OrbitControls can move the target without emitting change until it has
 // travelled 1 mm. At eye distance that's several pixels in an on-demand view.
@@ -76,6 +77,7 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
 
 export async function createStage(host,body,{panOnDrag=false}={}){
   const scene=new T.Scene()
+  syncLookDev()
   const initialQuality=adaptiveSettings()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
   // Every capture renders and reads the canvas in the same task, so the
@@ -422,6 +424,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     render()
   }
   function applyAdaptive(){
+    syncLookDev()
     const cfg=adaptiveSettings()
     const ratio=Math.min(devicePixelRatio,cfg.pixelRatio)
     if(renderer.getPixelRatio()!==ratio){

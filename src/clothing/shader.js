@@ -12,6 +12,7 @@ import {installFabric,knitShadowShader} from './shader-glsl.js'
 import {bindTwill} from './shader-twill.js'
 import {bindWool} from './shader-wool.js'
 import {bindTextile} from './shader-textile.js'
+import {lookDevUniform,syncLookDev} from '../studio/look-dev.js'
 
 export * from './shader-settings.js'
 
@@ -144,7 +145,8 @@ function newUniforms(){
     g_pullViewport:{value:new T.Vector4()},g_pullCount:{value:0},g_pullFade:{value:0},
     g_builtinWeave:{value:false},g_tearTable:{value:null},g_tearAtlas:{value:null},g_tearRange:{value:new T.Vector2()},
     g_ribbon:{value:false},g_regionFoot:{value:0},g_regionBand:{value:false},g_legOpacity:{value:-1},
-    g_diagnostic:{value:0},g_kind:{value:0},g_woolLoops:{value:null},g_twill:{value:null},g_knitVersion:{value:1},
+    g_diagnostic:{value:0},    g_kind:{value:0},g_woolLoops:{value:null},g_twill:{value:null},g_knitVersion:{value:1},
+    g_lookDev:lookDevUniform,
     g_textile:{value:null}
   }
   for(const [key,field] of allFields){
@@ -374,6 +376,7 @@ export function updateGarmentMaterial(material,input,options={}){
 }
 
 export function createGarmentMaterial(input,options={}){
+  syncLookDev()
   const design=nightDesigns[options.type]
   const material=design?.materialFor?.(options.region)??new T.MeshStandardMaterial({side:T.DoubleSide})
   material.name=options.region||'Fabric'

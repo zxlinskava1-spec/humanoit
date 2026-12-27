@@ -137,7 +137,7 @@ function qualityPage(draft,change){
     if(report.gpu)parts.push(report.gpu)
     const device=parts.length?' Device: '+parts.join(' · '):''
     const detected=report.mode==='auto'?' (detected '+label(report.detected)+')':''
-    status.textContent='Effective now: '+label(report.effective)+detected+'.'+device+(report.reason?' ['+report.reason+']':'')+(report.error?' Detection error: '+report.error:'')
+    status.textContent='Effective now: '+label(report.effective)+detected+'.'+device+(report.reason?' ['+report.reason+']':'')+(report.error?' Detection error: '+report.error:'')+' Look-dev quality: '+(report.lookDev?'on':'off')+'.'
     perf.textContent=describePerformance(lastPerformance())
   }
   const control=select('Quality preset',qualityModes.map(([id,text])=>[id,text.replace(/ \(.*\)/,'')]),

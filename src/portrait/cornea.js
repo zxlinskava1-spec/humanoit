@@ -1,4 +1,5 @@
 import {setSlot,slotUniforms} from '../studio/material-slots.js'
+import {lookDevUniform,syncLookDev} from '../studio/look-dev.js'
 import {eyeLook} from './eye-settings.js'
 import {creatorEyesOn} from './creator-eyes.js'
 import * as T from 'three'
@@ -66,6 +67,7 @@ export function projectEyeMargins(material,positions){
   if(positions)eyeSources.get(material)?.project(positions)
 }
 export function cornea(data,side,origin){
+  syncLookDev()
   const pigment=irisEditor(side)
   const material=new T.MeshStandardMaterial({map:pigment.map,roughness:.23})
   material.name='Cornea and iris'
@@ -78,7 +80,8 @@ export function cornea(data,side,origin){
     eyeCentre:{value:new T.Vector2(...irisCentre(side))},
     eyeLids:{value:new Float32Array(66)},eyeSpan:{value:new T.Vector2()},
     fidelityEye:{value:0},creatorEye:{value:0},irisNormalField:{value:pigment.map},
-    eyeRadius:{value:6},eyeWet:{value:1},eyeDepth:{value:1},eyePulse:{value:0}
+    eyeRadius:{value:6},eyeWet:{value:1},eyeDepth:{value:1},eyePulse:{value:0},
+    lookDev:lookDevUniform
   }
   uniforms.tintGlobe=uniforms['tint'+keySlot]
   uniforms.finishGlobe=uniforms['finish'+keySlot]
@@ -159,7 +162,7 @@ vEyeFrame=mat3(normalize(normalMatrix*eyeAxis[0]),normalize(normalMatrix*eyeAxis
 const fragmentHeader=varying+`
 uniform vec4 tintGlobe,finishGlobe,tintEyeShell,tintLacrimalFluid;
 uniform vec2 eyeCentre,eyeSpan,eyeLids[33];
-uniform float eyeRadius,eyeWet,eyeDepth,eyePulse,creatorEye,fidelityEye;
+uniform float eyeRadius,eyeWet,eyeDepth,eyePulse,creatorEye,fidelityEye,lookDev;
 uniform sampler2D irisNormalField;
 float gaussian(float x){return exp(-x*x);}
 `
@@ -268,6 +271,21 @@ float glintAA=clamp(.45*length(fwidth(R)),.008,.23);
 #endif
 float sky=smoothstep(-.18,.55,dot(up,R));
 vec3 reflected=shine+vec3(.68,.97,1.38)*sky*(.31+.69*corneal);
+if(lookDev>.5){
+  // High-tier environment reflection: a broad overhead diffuser, a
+  // horizon band, ground return and one world-anchored strip. The
+  // reflection stays attached to the studio when the eye or camera moves.
+  float envY=R.y;
+  float horizon=1.-smoothstep(0.,.4,abs(envY-.06));
+  float zenith=smoothstep(.1,.85,envY);
+  float ground=1.-smoothstep(-.42,0.,envY);
+  vec3 env=vec3(.12,.14,.17)*horizon+vec3(.4,.52,.7)*zenith+vec3(.055,.052,.05)*ground;
+  vec3 stripDir=normalize((viewMatrix*vec4(-.42,.26,.86,0.)).xyz);
+  env+=vec3(1.12,1.1,1.04)*(.5*gaussian(dot(R,stripDir)/.21));
+  reflected+=env*(.34+.66*corneal);
+  // A broader wet lobe under the sharp catchlight keeps the bulge soft.
+  film+=vec3(.55,.74,1.)*pow(1.-saturate(dot(wetN,V)),3.2)*.11;
+}
 float gloss=mix(.09,1.55,eyeWet);
 if(tintGlobe.a>0.&&finishGlobe.x>=0.)gloss=mix(gloss,1.55*(1.-finishGlobe.x),tintGlobe.a);
 if(tintLacrimalFluid.a>0.&&tintLacrimalFluid.x>=0.)
