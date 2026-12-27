@@ -29,7 +29,7 @@ const softwareGPU=/(swiftshader|llvmpipe|software|basic render)/i
 const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|mali-g(?:3\d|5\d|6\d)|adreno [1-5]\d\d|powervr|videocore)/i
 let state={
   initialized:false,mode:'auto',detected:'high',tier:'high',
-  report:{memory:null,cores:null,gpu:'',reason:'',error:''}
+  report:{memory:null,cores:null,gpu:'',api:'',backend:'',reason:'',error:''}
 }
 
 function detectionReason({memory,cores,gpu,tier}){
@@ -60,17 +60,23 @@ export function classifyDevice({memory=null,cores=null,gpu=''}={}){
 }
 
 function browser(){return typeof window!=='undefined'&&typeof navigator!=='undefined'}
-function gpuInfo(){
-  if(typeof document==='undefined')return ''
+function contextInfo(){
+  if(typeof document==='undefined')return {gpu:'',api:'',backend:''}
   try{
     const canvas=document.createElement('canvas')
-    const gl=canvas.getContext('webgl2')||canvas.getContext('webgl')
-    if(!gl)return ''
+    const gl2=canvas.getContext('webgl2')
+    const gl=gl2||canvas.getContext('webgl')
+    if(!gl)return {gpu:'',api:'',backend:''}
     const ext=gl.getExtension('WEBGL_debug_renderer_info')
-    const renderer=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'').trim()
+    const renderer=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'').trim().slice(0,160)
+    const api=gl2?'WebGL 2':'WebGL 1'
+    const backend=/vulkan/i.test(renderer)?'ANGLE Vulkan':
+      /opengl es/i.test(renderer)?'ANGLE OpenGL ES':
+      /direct3d/i.test(renderer)?'ANGLE Direct3D':
+      /metal/i.test(renderer)?'ANGLE Metal':''
     gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return renderer.slice(0,160)
-  }catch{return ''}
+    return {gpu:renderer,api,backend}
+  }catch{return {gpu:'',api:'',backend:''}}
 }
 function detect(){
   let memory=null,cores=null
@@ -82,9 +88,9 @@ function detect(){
     const value=Number(navigator.hardwareConcurrency)
     if(Number.isFinite(value)&&value>0)cores=value
   }catch{}
-  const gpu=gpuInfo()
+  const {gpu,api,backend}=contextInfo()
   const tier=classifyDevice({memory,cores,gpu})
-  return {memory,cores,gpu,tier,reason:detectionReason({memory,cores,gpu,tier})}
+  return {memory,cores,gpu,api,backend,tier,reason:detectionReason({memory,cores,gpu,tier})}
 }
 
 export function initAdaptiveQuality(){
@@ -94,7 +100,7 @@ export function initAdaptiveQuality(){
       state.initialized=true
       const detected=detect()
       state.detected=detected.tier
-      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu,reason:detected.reason,error:''}
+      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu,api:detected.api,backend:detected.backend,reason:detected.reason,error:''}
     }
     state.mode=preference('qualityMode')
     state.tier=state.mode==='auto'?state.detected:state.mode
@@ -115,6 +121,7 @@ export function qualityReport(){
   return {
     mode:state.mode,detected:state.detected,effective:state.tier,
     memory:state.report.memory,cores:state.report.cores,gpu:state.report.gpu,
+    api:state.report.api,backend:state.report.backend,
     reason:state.report.reason,error:state.report.error,lookDev:adaptiveSettings().lookDev===true
   }
 }

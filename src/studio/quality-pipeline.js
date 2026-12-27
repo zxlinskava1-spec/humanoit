@@ -145,7 +145,7 @@ export function qualityPipeline(renderer,restoreMaterials){
       try{
         renderer.setRenderTarget(surface)
         glasses.render(scene,camera,!output&&!still)
-        if(diffusion)diffusion.draw(scene,camera,surface,settings)
+        if(diffusion)diffusion.draw(scene,camera,surface,settings,camera.userData.dragging)
         else{
           present.uniforms.image.value=surface.texture
           pass(present,output)
@@ -176,7 +176,9 @@ export function qualityPipeline(renderer,restoreMaterials){
     else u.gate.value.set(1,1,0,0)
     u.projection.value.set(proj[0],proj[5],proj[10],proj[14])
     u.perspective.value=perspective
-    u.indirectLight.value=f.bGlobalIllumination&&pressure<3
+    // The ten-tap screen-space bounce is ambient only. Skip it while the
+    // camera moves, and keep it at higher pressure as before.
+    u.indirectLight.value=f.bGlobalIllumination&&pressure<3&&!camera.userData.dragging
     const focus=o.focus>0?o.focus*.01:orbit.getDistance()
     // A tiled still keeps the full lens and increases the sampling density.
     const fraction=u.gate.value.x
@@ -216,7 +218,7 @@ export function qualityPipeline(renderer,restoreMaterials){
         }
         renderer.setRenderTarget(frame)
         glasses.render(scene,camera,!output&&!still)
-        let src=diffusion?diffusion.draw(scene,camera,frame,settings):frame.texture
+        let src=diffusion?diffusion.draw(scene,camera,frame,settings,camera.userData.dragging):frame.texture
         resolve.uniforms.incoming.value=src
         if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture

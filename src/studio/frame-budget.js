@@ -4,7 +4,7 @@
 export function pressureController(){
   let pressure=0,over=0,under=0,severe=0
   return {
-    sample(cpu,gpu,late){
+    sample(cpu,gpu,late,dragging=false){
       // Timer queries and fences are issued every third frame. A fast
       // submission between observations says nothing about GPU headroom.
       // CPU overruns still count immediately, even without a GPU result.
@@ -18,7 +18,8 @@ export function pressureController(){
       }else if(pressure!==3)severe=0
       if(late||ms>8.1){
         under=0
-        if(++over>=4){if(pressure<3)pressure++;over=0}
+        // React after two slow frames during a drag, four when idle.
+        if(++over>=(dragging?2:4)){if(pressure<3)pressure++;over=0}
       }else if(ms<5.8){
         over=Math.max(0,over-1)
         if(++under>=60){pressure=Math.max(0,pressure-1);under=0}
@@ -52,7 +53,7 @@ export function frameBudget(renderer,stats){
     }
     const active=elapsed<85||dragging
     if(active){
-      pressure=controller.sample(stats.cpuMs,gpu,late)
+      pressure=controller.sample(stats.cpuMs,gpu,late,dragging)
       if(ext&&++tick%3===0&&pending.length<4&&!gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)){
         current=pool.pop()||gl.createQuery()
         if(current)gl.beginQuery(ext.TIME_ELAPSED_EXT,current)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {qualityPipeline} from '../../src/studio/quality-pipeline.js'
+import {diffusionScale} from '../../src/studio/screen-diffusion.js'
 import {resolvePipeline} from '../../src/studio/preview-pipelines.js'
 import {qualitySet} from '../../src/studio/quality.js'
 
@@ -58,10 +59,11 @@ function harness(t){
     if(nativeCancel===undefined)delete globalThis.cancelAnimationFrame
     else globalThis.cancelAnimationFrame=nativeCancel
   })
-  function draw(settings={},quality,shade='studio'){
+  function draw(settings={},quality,shade='studio',still=true){
     trace.length=0
     const {look}=resolvePipeline({shade,quality,pipelineSettings:{realistic:settings}})
-    try{pipeline.draw(scene,camera,orbit,look,true)}
+    orbit.state=still?-1:0
+    try{pipeline.draw(scene,camera,orbit,look,still)}
     finally{
       assert.equal(target,null)
       assert.equal(prop.mesh.layers.mask,5)
@@ -90,6 +92,22 @@ test('profile diffusion works in linear light before grading and respects the SS
   assert.deepEqual(draw(settings,qualitySet('High')),['scene','skin',[.00047,'x',false,false],
     [.00047,'y',true,false],'composite'])
   assert.deepEqual(draw(settings,qualitySet('Medium')),['scene','composite'])
+})
+
+test('an active drag halves the diffusion buffer and skips the wide pass',t=>{
+  assert.equal(diffusionScale(2000,1000),1)
+  assert.equal(diffusionScale(2000,1000,true),.5)
+  assert.ok(Math.abs(diffusionScale(4000,4000)-.5)<1e-9)
+  assert.ok(Math.abs(diffusionScale(4000,4000,true)-.25)<1e-9)
+  assert.ok(Math.abs(diffusionScale(100,100,true)-.5)<1e-9)
+  const {draw}=harness(t)
+  const settings={diffusion:55,deepDiffusion:true}
+  const deep=['scene','skin',[.00047,'x',false,false],[.00047,'y',false,false],
+    [.00165,'x',false,false],[.00165,'y',true,false],'composite']
+  assert.deepEqual(draw(settings,qualitySet('High')),deep)
+  assert.deepEqual(draw(settings,qualitySet('High'),'studio',false),['scene','skin',
+    [.00047,'x',false,false],[.00047,'y',true,false],'composite'])
+  assert.deepEqual(draw(settings,qualitySet('High')),deep)
 })
 
 test('failed diffuse draws restore target, scene layers and borrowed materials',t=>{

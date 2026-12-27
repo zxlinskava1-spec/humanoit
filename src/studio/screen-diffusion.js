@@ -102,6 +102,12 @@ void main(){
   gl_FragColor=displaySpace?sRGBTransferOETF(vec4(rgb,base.a)):vec4(rgb,base.a);
 }`
 
+// Diffusion is a soft blur. An active drag halves its resolution (four times
+// fewer pixels) and skips the wide layer. Both return on release.
+export function diffusionScale(width,height,dragging=false){
+  return Math.min(1,Math.sqrt(4e6/Math.max(1,width*height)))*(dragging?.5:1)
+}
+
 export function screenDiffusion(renderer,target,shader,pass){
   const receivers=diffuseReceivers()
   const skin=target(true),horizontal=target(),shallow=target(),combined=target()
@@ -116,11 +122,11 @@ export function screenDiffusion(renderer,target,shader,pass){
   })
   const u=material.uniforms
   let capturing=false
-  function draw(scene,camera,frame,settings){
+  function draw(scene,camera,frame,settings,dragging=false){
     // Diffusion never requires a full-resolution 24 MP lighting buffer.
-    const scale=Math.min(1,Math.sqrt(4e6/(frame.width*frame.height)))
+    const scale=diffusionScale(frame.width,frame.height,dragging)
     const w=Math.ceil(frame.width*scale),h=Math.ceil(frame.height*scale)
-    const deep=settings.deepDiffusion===true
+    const deep=settings.deepDiffusion===true&&!dragging
     skin.setSize(w,h)
     horizontal.setSize(w,h)
     shallow.setSize(deep?w:1,deep?h:1)

@@ -137,7 +137,8 @@ function qualityPage(draft,change){
     if(report.gpu)parts.push(report.gpu)
     const device=parts.length?' Device: '+parts.join(' · '):''
     const detected=report.mode==='auto'?' (detected '+label(report.detected)+')':''
-    status.textContent='Effective now: '+label(report.effective)+detected+'.'+device+(report.reason?' ['+report.reason+']':'')+(report.error?' Detection error: '+report.error:'')+' Look-dev quality: '+(report.lookDev?'on':'off')+'.'
+    const graphics=report.api?' Graphics: '+report.api+(report.backend?' via '+report.backend:'')+'.':''
+    status.textContent='Effective now: '+label(report.effective)+detected+'.'+device+(report.reason?' ['+report.reason+']':'')+(report.error?' Detection error: '+report.error:'')+graphics+' Look-dev quality: '+(report.lookDev?'on':'off')+'.'
     perf.textContent=describePerformance(lastPerformance())
   }
   const control=select('Quality preset',qualityModes.map(([id,text])=>[id,text.replace(/ \(.*\)/,'')]),
@@ -163,7 +164,7 @@ export function settingsPages(ctx,session,integrations,changed){
         content:bodyRanges(draft,change)}
     ]},
     {title:'Viewport',icon:'Monitor',pages:[
-      {id:'quality',title:'Quality',fields:['qualityMode'],aliases:'performance adaptive automatic auto high balanced low-end ram memory gpu fps frame rate lod model detail texture resolution effects',
+      {id:'quality',title:'Quality',fields:['qualityMode'],aliases:'performance adaptive automatic auto high balanced low-end ram memory gpu webgl angle vulkan fps frame rate lod model detail texture resolution effects',
         content:qualityPage(draft,change)},
       {id:'advanced',title:'Advanced',fields:['fill'],project:true,aliases:'preview full fill render pipeline realistic anime face rig shader',
         content:pipelinePicker(ctx,fn=>fn(),{draft,change})},
