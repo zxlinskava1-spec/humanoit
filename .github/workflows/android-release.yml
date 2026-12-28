@@ -106,7 +106,10 @@ jobs:
           TAG="$RELEASE_TAG"
           NOTES=".github/release-notes/${TAG}.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            :
+            if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref_type }}" != "tag" ]; then
+              echo "Release $TAG already exists. Skip upload for this ${{ github.event_name }} run."
+              exit 0
+            fi
           elif [ -f "$NOTES" ]; then
             gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
           else
