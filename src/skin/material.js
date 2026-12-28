@@ -9,6 +9,7 @@ import {diffusionMap} from './diffusion.js'
 import {spectralGain} from './spectrum.js'
 import {readSkin} from './parameters.js'
 import {fetchRuntime} from '../epic/package-reader.js'
+import {lookDevUniform} from '../studio/look-dev.js'
 
 export async function opticsAttribute(engine,n){
   const res=engine==='epic'?await fetchRuntime('studio/epic.skin'):
@@ -36,7 +37,7 @@ export function skinMaterial(complexion){
   const lut=diffusionMap(),color=new T.Color()
   const map=complexion.uniforms.dermis.value
   let stamp,patchesLoaded=false
-  const uniforms={...identityUniforms(),skinDiffusion:{value:lut}}
+  const uniforms={...identityUniforms(),skinDiffusion:{value:lut},skinLookDev:lookDevUniform}
   for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
@@ -85,7 +86,7 @@ export function skinMaterial(complexion){
 
 // Input coordinates are the undeformed, welded template in metres. Two
 // rotated scales keep large pigmentation independent of the pore repeat.
-export const skinGLSL=microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
+export const skinGLSL='uniform float skinLookDev;\n'+microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
@@ -144,6 +145,27 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   lines*=skinRelief.y*(1.-smoothstep(.7,2.6,fwidth(q.y)));
   // Leave room for the irregular age creases applied alongside motion.
   if(identity)lines*=.35;
+  if(skinLookDev>.5){
+    // High-tier middle wrinkle layer. The rest mesh supplies the broad shape,
+    // these analytic creases add the mid-frequency band, and the pore map
+    // still supplies the highest frequencies. Derivatives are in millimetres.
+    vec2 wSlope=vec2(0.);
+    float pF=.94*q.y+.0019*q.x*q.x+3.*broad.g;
+    wSlope+=forehead*9.*pow(max(.5+.5*cos(pF),.0001),8.)*(-.5*sin(pF))*vec2(.0038*q.x,.94);
+    float ang=atan(corner.y,corner.x+.001);
+    float pC=14.*ang+2.*fine.g;
+    vec2 dAng=vec2(-corner.y,corner.x)/max(dot(corner,corner),.001);
+    wSlope+=patchAt(q,vec2(55.,6.),vec2(10.,9.))*6.*pow(max(.5+.5*cos(pC),.0001),5.)*(-.5*sin(pC))*14.*dAng;
+    float pE=q.y*1.97-.004*corner.x*corner.x+4.*broad.g;
+    wSlope+=eyes*6.*pow(max(.5+.5*cos(pE),.0001),5.)*(-.5*sin(pE))*vec2(-.008*corner.x,1.97);
+    float foldX=15.-.5*(q.y+30.);
+    float dNL=q.x-foldX;
+    float foldMask=smoothstep(-65.,-59.,q.y)*(1.-smoothstep(-31.,-25.,q.y));
+    wSlope+=vec2(-1.,.5)*(dNL/2.1)*exp(-dNL*dNL/4.2)*foldMask*1.2;
+    float wrinkleFade=1.-smoothstep(.0008,.0030,max(length(dFdx(p)),length(dFdy(p))));
+    relief.slope.xy+=vec2(wSlope.x*sign(p.x),wSlope.y)*skinRelief.y*wrinkleFade*3.4;
+    lines*=1.75;
+  }
 
   float density=mix(skinSpecks.x,skinFinish.w,face);
   float weight=mix(.57,.14+.86*vFeatures.z,face);
@@ -193,6 +215,19 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   vec3 varied=tone*exp(vec3(.12,-.34,-.23)*flush-vec3(.87,1.37,1.63)*pigment
                 -vec3(.39,.53,.27)*eyes*skinRegion.x-vec3(.29,.47,.68)*sun*skinRegion.z);
   varied*=exp(identityTint+red*vec3(.27,-.32,-.48));
+  if(skinLookDev>.5){
+    // Localized vascularity, masked to cheeks, nose, ears, lips and the
+    // under-eye area. Neutral skin elsewhere is left untouched. The
+    // absorption multiplies the tone-derived colour, so every skin tone
+    // keeps its own depth instead of a fixed pink tint.
+    float under=front*patchAt(q,vec2(27.,-1.),vec2(17.,6.));
+    float ear=patchAt(q,vec2(76.,-17.),vec2(14.,24.))*(1.-smoothstep(.03,.052,p.z))*smoothstep(.055,.075,abs(p.x));
+    float lip=lipBorder(p);
+    float vessel=clamp(.86*cheek+.82*nose+.58*under+.86*ear+.42*lip,0.,1.);
+    float uneven=clamp(.45+.95*broad.g+.35*(fine.g-.5)-.55*relief.cavity,0.,1.);
+    vessel*=uneven*(.35+.85*skinFinish.z);
+    varied*=exp(vessel*vec3(.16,-.44,-.34));
+  }
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));

@@ -31,6 +31,14 @@ void handSkin(inout SkinSample s,vec3 p){
   s.oil=clamp(s.oil+.24*shine,0.,.94);
   thumbDensity=max(0.,-vFootStyle.w);
   handVessels(s,uv,sign(p.x),pixel,vFootVein.w,max(vec4(0.),vFootStyle.xzyw));
+  if(skinLookDev>.5){
+    // High-tier knuckle vascularity. The hand chart marks the joint ridges;
+    // uneven perfusion multiplies the tone-derived pigment so every skin
+    // tone keeps its own colour depth.
+    float knuckle=clamp(smoothstep(.04,.34,vFootRelief.x)*(.55+.45*clamp(vFootField.x,0.,1.5))+.22*max(0.,vFootField.x-1.),0.,1.);
+    knuckle*=clamp(.5+.8*cloud+.35*fleck,0.,1.);
+    s.pigment*=exp(vec3(.10,-.32,-.26)*knuckle*.85);
+  }
   // The coarse mesh raises the whole joint. Resolve the smaller radius
   // of the extensor hood between adjacent vertex rings as a height field.
   // Both slopes converge on the shaft instead of leaving a hard step.

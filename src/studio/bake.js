@@ -77,7 +77,7 @@ export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,pro
   if(body.tileUV)uvMesh.setAttribute('paintUV',new T.BufferAttribute(body.tileUV,2))
   for(const [key,attr] of Object.entries(surface.attributes))uvMesh.setAttribute(key,expandAttribute(attr,body.baseIndex))
   if(body.lining)for(let i=0;i<body.lining.length;i++)uvMesh.attributes.optics.setZ(i,body.lining[i])
-  const uniforms={...surface.uniforms,bakeOutput:{value:0},separateMaps:{value:single},bakeTile:{value:new T.Vector2(single?tiles:1,tile??0)},clayMode:{value:mode==='clay'?1:0}}
+  const uniforms={...surface.uniforms,skinLookDev:{value:0},bakeOutput:{value:0},separateMaps:{value:single},bakeTile:{value:new T.Vector2(single?tiles:1,tile??0)},clayMode:{value:mode==='clay'?1:0}}
   uniforms.bakeAperture={value:aperture}
   uniforms.faceTile={value:tile===0&&stage.look.faceFidelity===true}
   uniforms.groomPreview={value:preview}

@@ -90,20 +90,24 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   oilMat.roughness=min(mat.roughness,skinFilmWidth);
   vec3 base,oil;
   if(lookDev>.5){
-    // Look-dev tier: the deeper tissue lobe follows a smoothed surface
-    // normal and a slightly broader roughness. Pores, creases and oil
-    // then modulate the tight film lobe without breaking the soft base.
+    // High tier: broad coloured wet sheen. Limit the grazing Fresnel
+    // response of the tissue and film, and widen both lobes, so the
+    // highlight rolls through skin colour instead of clipping to flat white.
     PhysicalMaterial tissueMat=mat;
-    tissueMat.roughness=clamp(mat.roughness*1.08,.25,.95);
+    tissueMat.roughness=clamp(mat.roughness*1.18,.28,.95);
+    tissueMat.specularF90=mix(mat.specularF90,.52,.75);
     base=BRDF_GGX_Multiscatter(L,V,normalize(mix(N,skinMacroNormal,.55)),tissueMat);
+    oilMat.roughness=clamp(skinFilmWidth*1.12+.015,.27,.62);
+    oilMat.specularF90=mix(mat.specularF90,.72,.65);
     oil=BRDF_GGX(L,V,N,oilMat);
   }else{
     base=BRDF_GGX_Multiscatter(L,V,N,mat);
     oil=BRDF_GGX(L,V,N,oilMat);
   }
   float filmWeight=skinWeight*skinOilWeight;
-  if(lookDev>.5)filmWeight=saturate(filmWeight*(1.+.22*pow(1.-saturate(dot(N,V)),2.)));
+  if(lookDev>.5)filmWeight=saturate(filmWeight*(1.+.12*pow(1.-saturate(dot(N,V)),3.)));
   vec3 sheen=mix(base,oil,filmWeight);
+  if(lookDev>.5)sheen*=.88;
   // Leave the broad tissue response under a smoother mobile surface film.
   // Occlusion at the contact seam is applied after direct lighting.
   float film=lipCoating(vForm);
@@ -128,7 +132,16 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   vec3 scatter=skinSpread.rgb*skinCurvature;
   vec3 filtered=max(vec3(0.),vec3(max(t,0.))+diffuseProfile(t,scatter));
   vec3 blend=skinWeight*skinSpread.a*min(vec3(1.),skinSpread.rgb*vec3(1.4,.83,.62));
-  vec3 delta=(filtered-nl)*blend*skinRenderFlags.x;
+  vec3 layered=filtered-nl;
+  if(lookDev>.5){
+    // Two tissue layers from the same pre-integrated profile: a tight,
+    // red-rich shallow scatter under a broader, less saturated deep lobe.
+    // Both scale with the skin diffusion spread and remain driven by tone.
+    vec3 shallow=max(vec3(0.),vec3(max(t,0.))+diffuseProfile(t,scatter*.62));
+    vec3 deep=max(vec3(0.),vec3(max(t,0.))+diffuseProfile(t,scatter*1.42));
+    layered=((shallow-nl)*vec3(1.08,.70,.48)+(deep-nl)*vec3(.76,.92,1.0))*.54;
+  }
+  vec3 delta=layered*blend*skinRenderFlags.x;
   // Projected rest-space chord, with an obliquity correction. Thick
   // regions fade fully before the 32 mm cap in the baked attribute.
   float back=max(0.,-t);
@@ -157,7 +170,7 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   // A second, wider vellus lobe carries peach fuzz at grazing angles.
   if(lookDev>.5){
     float velvet=pow(1.-saturate(dot(skinMacroNormal,V)),4.);
-    sum.directSpecular+=light.color*velvet*skinFuzzWeight*.11*skinWeight*max(t,0.);
+    sum.directSpecular+=light.color*velvet*skinFuzzWeight*.075*skinWeight*max(t,0.);
   }
 }
 #undef RE_Direct
