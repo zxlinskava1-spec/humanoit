@@ -38,6 +38,8 @@ import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {project,lookFor,poseChoices,poseLabels} from './models.js'
 import {transferPose} from './transfer-pose.js'
+import {setPref} from './preferences.js'
+import {softTissueSettings,setSoftTissueEnabled,setSoftTissueSoftness} from '../physics/softTissueSystem.js'
 const hair=['#161618','#352729','#583c35','#7b4731','#975b3d','#ce9c67','#d7c4a7','#d3d1ca']
 const fabric=['#242431','#474e5d','#755a78','#557777','#294a64','#8c374b','#c89e76','#e5dfd7']
 const lipColors=['#be826b','#ae6f62','#af565f','#903b48','#9a2342','#932735','#793641','#744a46']
@@ -68,6 +70,27 @@ function polishControls(ctx,nail='Toenail'){
     nixiePicker(ctx,label+' color',read,paint),
     slider(ctx,{label:label+' polish',min:0,max:100,step:1,unit:'%'},()=>intensity(ctx.s),
       (v,phase)=>ctx.editPolish(s=>set(s,v),phase),{saved:intensity})
+  ]
+}
+function softTissueControls(ctx){
+  const settings=softTissueSettings
+  const refresh=()=>ctx.stage?.refreshSoftTissue?.()
+  return [
+    toggle('Always-on tissue physics',settings().enabled,value=>{
+      setSoftTissueEnabled(value)
+      setPref('softTissue',value)
+      ctx.refresh()
+      refresh()
+    }),
+    slider(ctx,{id:'muscleSoftness',label:'Muscle Softness',min:0,max:100,step:1,unit:'%'},
+      ()=>Math.round(settings().muscleWeight*100),
+      value=>{
+        setSoftTissueSoftness(value/100)
+        setPref('muscleSoftness',value)
+        refresh()
+      },
+      {aria:'Muscle Softness',disabled:()=>!settings().enabled}),
+    info('Firm muscle weight, gravity sag and joint volume. 0% gives the rigid mesh. Default 65%.')
   ]
 }
 export function stylePanel(ctx){
@@ -181,7 +204,8 @@ export function stylePanel(ctx){
       ['edgePower',s.look.rimIndependent===true?'Back light':'Rim light',0,200,100,'%'],
       ['ambientPower','Ambient light',0,200,100,'%']
     ].map(([id,label,min,max,v,unit,step=1])=>component(ctx,{id,label,min,max,unit,step,default:v},look))
-    panel.append(qualityPanel(ctx),div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,
+    panel.append(qualityPanel(ctx),section(ctx,'Soft tissue',softTissueControls(ctx),true),
+      div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,
       toggle('Ground shadow',s.look.floor!==false,v=>ctx.edit(s=>s.look.floor=v))),closeLightPanel(ctx))
     const tints=['#ffb277','#ffd4ac','#ffebd9','#ffffff','#e4efff','#c8e5ff','#b3cbff']
     for(const {label,color,controls} of localLights){

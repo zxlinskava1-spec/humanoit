@@ -250,6 +250,49 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     }
   }
   let preview=null,orbitFrame=0,lastFloor=0
+  let softFrame=0,softTimer=0
+  const softContext={now:0,dragging:false,pressure:0,force:false}
+  function syncSoftContext(now,force=false){
+    softContext.now=now
+    softContext.dragging=orbit.state>=0
+    softContext.pressure=quality.stats.pressure||0
+    softContext.force=force
+    return softContext
+  }
+  function cancelSoftWork(){
+    clearTimeout(softTimer);softTimer=0
+    if(softFrame){cancelAnimationFrame(softFrame);softFrame=0}
+  }
+  function softTick(now){
+    softFrame=0
+    if(!ready||!state||!appearance)return
+    syncSoftContext(now)
+    figure.updateSoftTissue(softContext)
+    wire.update(appearance.shade==='wire',pipeline?.look.wireShading)
+    render()
+    if(figure.softTissueBusy&&!softContext.dragging)softFrame=requestAnimationFrame(softTick)
+  }
+  function startSoftSettle(){
+    softTimer=0
+    if(!ready||!figure.softTissueBusy||softFrame)return
+    // A running playback loop calls update() every frame. Wait for it to
+    // pause before starting the lightweight settle frames.
+    softFrame=requestAnimationFrame(softTick)
+  }
+  function scheduleSoftSettle(){
+    if(!ready||!figure.softTissueBusy)return
+    clearTimeout(softTimer)
+    softTimer=setTimeout(startSoftSettle,70)
+  }
+  function refreshSoftTissue(force=true){
+    cancelSoftWork()
+    if(!ready||!state||!appearance){figure.resetSoftTissue?.();return}
+    syncSoftContext(performance.now(),force)
+    figure.updateSoftTissue(softContext)
+    wire.update(appearance.shade==='wire',pipeline?.look.wireShading)
+    render()
+    if(figure.softTissueBusy&&!softContext.dragging)softFrame=requestAnimationFrame(softTick)
+  }
   function render({studioOnly=false}={}){
     if(!ready)return
     if(orbitFrame){cancelAnimationFrame(orbitFrame);orbitFrame=0}
@@ -385,6 +428,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   }
   function update(m,look=studioLook,fit=false,contactOnly=false){
     // Update wearable geometry in the same frame as body edits and motion playback.
+    cancelSoftWork()
     for(const updateLayer of onUpdate)look=updateLayer(m,look)??look
     state=m;appearance=look
     pipeline=resolvePipeline(look,pipelineDraft)
@@ -393,14 +437,15 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     if(contactOnly&&ready&&!fit&&!reference){
       // The pose, camera, styling and ground contact stay fixed while
       // sliding a thigh band. Keep the moving shadow on the wearer live.
-      figure.update(m,look,true)
+      figure.update(m,look,true,syncSoftContext(performance.now()))
       wire.update(look.shade==='wire',look.wireShading)
       renderer.shadowMap.needsUpdate=true
       render()
+      scheduleSoftSettle()
       return
     }
     quality.apply(look)
-    figure.update(m,look)
+    figure.update(m,look,false,syncSoftContext(performance.now()))
     wire.update(look.shade==='wire',look.wireShading)
     const mood=light.setMood(look.light,look)
     const diskScale=keyDiskScale(light.activeKey,look.keyDiameter)
@@ -422,6 +467,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     ready=true
     if(fit)frame()
     else render()
+    scheduleSoftSettle()
   }
   if(figure.studio)figure.studio.render=(shadows=true)=>{
     if(shadows)renderer.shadowMap.needsUpdate=true
@@ -471,6 +517,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     // on release, even if the last pointer move was drawn long ago.
     if(dragging)requestOrbit()
     dragging=false
+    if(ready&&state&&appearance&&figure.softTissueBusy!==undefined)refreshSoftTissue(false)
   })
   function setPreview(draw){
     preview=draw
@@ -481,8 +528,10 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get floors(){return reference?[floor.floor,reference.floor.floor]:[floor.floor]},
     get pipeline(){return pipeline},previewPipeline,previewBackdrop,
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
+    refreshSoftTissue,
     dispose(){
       window.removeEventListener('humanoit-quality-change',onQualityChange)
+      cancelSoftWork()
       perf.dispose();profiler.dispose()
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()},

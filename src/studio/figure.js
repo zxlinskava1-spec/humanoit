@@ -28,6 +28,7 @@ import {createSurface,studioLook} from './fabric.js'
 import {inheritSource} from './material-slots.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
 import {lashDefaults} from '../portrait/head-properties.js'
+import {createSoftTissue} from '../physics/softTissueSystem.js'
 
 // The source switch gates the whole material pass, independently of
 // slot assignment. Keep clothes, pose, camera and authored values unchanged.
@@ -69,6 +70,7 @@ export async function createFigure(body) {
   let smoothKnit,seatNormals
   const geometry=new T.BufferGeometry()
   geometry.setIndex(new T.BufferAttribute(body.triangles||body.indices,1))
+  const softTissue=createSoftTissue(body)
   const surface=await createSurface(body,{studio:true})
   // The UV baker compiles fabricGLSL separately and retains the export layer.
   surface.material.defines.STUDIO_PREVIEW=1
@@ -94,6 +96,14 @@ export async function createFigure(body) {
   const contact=contactSurface(),tips=createToeRefinement(body),neck=neckSurface()
   let anime,illustratedHair,eyewear
   let first=true,preview,current,split,patch,mapped=geometry,slotUVs=false
+  let softLast=0,softBusy=false
+  function advanceSoft(m,context){
+    const now=context?.now??performance.now()
+    const dt=softLast?Math.min(.033,Math.max(0,(now-softLast)*.001)):1/60
+    softLast=now
+    softTissue.update(m,dt,context)
+    softBusy=softTissue.busy
+  }
   function show(source){
     mapped=contact.update(source,patch)
     mesh.geometry=neck.update(mapped,anime)
@@ -177,7 +187,8 @@ export async function createFigure(body) {
   function setSurface(m){
     if(anime?.group.visible)anime.surface(m)
     const shading=shadeFlow?shadeFlow(m.positions,m.normals):m.normals
-    for(const [key,src] of [['position',m.positions],['normal',shading]]){
+    const positions=softTissue.apply(m.positions,m)
+    for(const [key,src] of [['position',positions],['normal',shading]]){
       if(!geometry.attributes[key])geometry.setAttribute(key,new T.BufferAttribute(src,3).setUsage(T.DynamicDrawUsage))
       else {geometry.attributes[key].array=src;geometry.attributes[key].needsUpdate=true}
     }
@@ -198,7 +209,7 @@ export async function createFigure(body) {
   }
   let detail,detailKey,detailRest,detailPositions,detailNormals
   let hands,handKey,handRest
-  function update(m,look=studioLook,contactOnly=false){
+  function update(m,look=studioLook,contactOnly=false,context){
     surface.uniforms.shinDefinition.value=m.shinDefinition??0
     updateCalfRelief(surface.uniforms,m)
     const settings=body.engine==='epic'&&coveredFootDetail(look.footDetail,m.digits)
@@ -256,6 +267,7 @@ export async function createFigure(body) {
       anime.update(m,materialView(look))
     }
     if(anime)anime.group.visible=!!custom
+    advanceSoft(m,context)
     current=m
     surface.shadows.update(group)
     setSurface(m)
@@ -318,7 +330,23 @@ export async function createFigure(body) {
     recolorToePlates(mesh,view)
     recolorFingerNails(mesh,view)
   }
+  function updateSoftTissue(context){
+    if(!current)return false
+    advanceSoft(current,context)
+    setSurface(current)
+    if(mesh.geometry!==geometry){
+      // Keep the common UV-split path cheap: only expanded positions move.
+      if(mesh.geometry===split&&split?.attributes.position&&geometry.attributes.position&&body.baseIndex){
+        const src=geometry.attributes.position,dst=split.attributes.position
+        expand(src.array,body.baseIndex,dst.array)
+        dst.sourceVersion=src.version;dst.source=src.array;dst.needsUpdate=true
+      }else syncMapped()
+    }
+    return softTissue.active||softBusy
+  }
+  function resetSoftTissue(){softTissue.reset();softBusy=false}
   function dispose(){
+    softTissue.dispose()
     neck.dispose();illustratedHair?.dispose();anime?.dispose()
     strandShadows?.dispose()
     tips.dispose();patch=null
@@ -331,5 +359,7 @@ export async function createFigure(body) {
       if(anime?.group.visible)return eyewear(garmentMeshes(group,current.preview,'eyes'),current.restPositions)
     },
     get animeFaceActive(){return anime?.group.visible===true},
-    update,previewSurface,updatePolish,updateRealisticShading,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
+    get softTissueBusy(){return softBusy},
+    get softTissueActive(){return softTissue.active},
+    update,updateSoftTissue,resetSoftTissue,previewSurface,updatePolish,updateRealisticShading,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
 }

@@ -6010,5 +6010,9 @@
   "Folder access is not available in this browser. Use Download Project instead.": "此浏览器不支持文件夹访问。请改用“下载项目”。",
   "Folder access was denied. Use Download Project instead.": "文件夹访问被拒绝。请改用“下载项目”。",
   "Save to Downloads and keep a quick-resume copy in this browser.": "保存到“下载”文件夹，并在此浏览器中保留一份快速恢复副本。",
-  "Use Download Project or save a preset in the editor to keep a quick-resume snapshot here.": "使用“下载项目”或在编辑器中保存预设，在此保留一份快速恢复快照。"
+  "Use Download Project or save a preset in the editor to keep a quick-resume snapshot here.": "使用“下载项目”或在编辑器中保存预设，在此保留一份快速恢复快照。",
+  "Soft tissue": "软组织",
+  "Always-on tissue physics": "常驻软组织物理",
+  "Muscle Softness": "肌肉柔软度",
+  "Firm muscle weight, gravity sag and joint volume. 0% gives the rigid mesh. Default 65%.": "紧实肌肉重量、重力下垂与关节体积。0% 为刚性网格，默认 65%。"
 }

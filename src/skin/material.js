@@ -36,7 +36,10 @@ export function skinMaterial(complexion){
   const lut=diffusionMap(),color=new T.Color()
   const map=complexion.uniforms.dermis.value
   let stamp,patchesLoaded=false
-  const uniforms={...identityUniforms(),skinDiffusion:{value:lut}}
+  const uniforms={...identityUniforms(),skinDiffusion:{value:lut},
+    // TODO: Fold/crease normal-map hook. Four scalar strengths (elbows,
+    // knees, shoulders, torso) stay at 0.0 until such an asset exists.
+    uCreaseStrength:{value:[0,0,0,0]}}
   for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches','PBR']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
@@ -86,13 +89,19 @@ export function skinMaterial(complexion){
 
 // Input coordinates are the undeformed, welded template in metres. Two
 // rotated scales keep large pigmentation independent of the pore repeat.
-export const skinGLSL='uniform vec4 skinPBR;\n'+microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
+export const skinGLSL='uniform vec4 skinPBR;\nuniform float uCreaseStrength[4];\n'+microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
 centroid varying vec3 vOptics;
 float skinMask(){
   return (1.-vFeatures.x)*(1.-vFeatures.y)*(1.-smoothstep(.09,.8,vFeatures.w));
+}
+// TODO: Add a registered fold/crease normal map here when one exists.
+// uCreaseStrength[0..3] covers elbows, knees, shoulders and torso. The hook
+// stays gated at 0.0 so calibrated SSS/crevice/melanin shading is unchanged.
+float skinCreaseHook(){
+  return clamp(uCreaseStrength[0]+uCreaseStrength[1]+uCreaseStrength[2]+uCreaseStrength[3],0.,4.)*0.;
 }
 float patchAt(vec2 p,vec2 center,vec2 size){
   vec2 q=(p-center)/size;
@@ -136,6 +145,7 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   oil=clamp(oil+.64*sheen,0.,.9);
   float rough=complexionRoughness(p,fine)-.155*sheen;
   rough=clamp(rough+zone*(.145*dry-.088*sweat-.046*center*skinOil.z),.22,.94);
+  rough=clamp(rough+skinCreaseHook(),.22,.94);
   // Dual-lobe finish: matte cheeks against a tight T-zone highlight.
   float tzone=clamp(center*(1.-.55*cheek),0.,1.);
   float dual=skinPBR.y;
