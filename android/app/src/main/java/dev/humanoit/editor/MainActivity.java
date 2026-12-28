@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
 
     private static final String DIAGNOSTIC_SCRIPT = """
             (function(){
+              window.__humanoitAndroidApp=true;
               if(window.__humanoitLoadDiagnostics)return;
               window.__humanoitLoadDiagnostics=true;
               var events=[];

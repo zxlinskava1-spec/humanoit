@@ -17,6 +17,7 @@ import {createWire} from './wire.js'
 import {fitGate,readOptics} from './optics.js'
 import {qualityPipeline} from './quality-pipeline.js'
 import {attachPerfMonitor} from './perf-monitor.js'
+import {createRenderProfiler} from './perf-profile.js'
 import {adaptiveSettings} from '../app/adaptive-quality.js'
 import {syncLookDev} from './look-dev.js'
 
@@ -448,7 +449,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   }
   const onQualityChange=()=>applyAdaptive()
   window.addEventListener('humanoit-quality-change',onQualityChange)
-  const perf=attachPerfMonitor({quality,onRender},orbit)
+  const profiler=createRenderProfiler()
+  const perf=attachPerfMonitor({quality,onRender,renderer,profiler,revision:T.REVISION},orbit)
   const observer=new ResizeObserver(resize);observer.observe(host);resize()
   let dragging=false
   function requestOrbit(){
@@ -478,7 +480,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
       window.removeEventListener('humanoit-quality-change',onQualityChange)
-      perf.dispose()
+      perf.dispose();profiler.dispose()
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()},
     applyAdaptive}

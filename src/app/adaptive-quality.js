@@ -1,3 +1,4 @@
+import {REVISION} from 'three'
 import {preference,setPref} from './preferences.js'
 
 // Auto-detected quality is a launch-time choice. It never edits saved projects
@@ -29,7 +30,7 @@ const softwareGPU=/(swiftshader|llvmpipe|software|basic render)/i
 const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|mali-g(?:3\d|5\d|6\d)|adreno [1-5]\d\d|powervr|videocore)/i
 let state={
   initialized:false,mode:'auto',detected:'high',tier:'high',
-  report:{memory:null,cores:null,gpu:'',api:'',backend:'',reason:'',error:''}
+  report:{memory:null,cores:null,gpu:'',api:'',backend:'',glVersion:'',reason:'',error:''}
 }
 
 function detectionReason({memory,cores,gpu,tier}){
@@ -61,22 +62,23 @@ export function classifyDevice({memory=null,cores=null,gpu=''}={}){
 
 function browser(){return typeof window!=='undefined'&&typeof navigator!=='undefined'}
 function contextInfo(){
-  if(typeof document==='undefined')return {gpu:'',api:'',backend:''}
+  if(typeof document==='undefined')return {gpu:'',api:'',backend:'',glVersion:''}
   try{
     const canvas=document.createElement('canvas')
     const gl2=canvas.getContext('webgl2')
     const gl=gl2||canvas.getContext('webgl')
-    if(!gl)return {gpu:'',api:'',backend:''}
+    if(!gl)return {gpu:'',api:'',backend:'',glVersion:''}
     const ext=gl.getExtension('WEBGL_debug_renderer_info')
     const renderer=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'').trim().slice(0,160)
     const api=gl2?'WebGL 2':'WebGL 1'
+    const glVersion=String(gl.getParameter(gl.VERSION)||'').trim().slice(0,80)
     const backend=/vulkan/i.test(renderer)?'ANGLE Vulkan':
       /opengl es/i.test(renderer)?'ANGLE OpenGL ES':
       /direct3d/i.test(renderer)?'ANGLE Direct3D':
       /metal/i.test(renderer)?'ANGLE Metal':''
     gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return {gpu:renderer,api,backend}
-  }catch{return {gpu:'',api:'',backend:''}}
+    return {gpu:renderer,api,backend,glVersion}
+  }catch{return {gpu:'',api:'',backend:'',glVersion:''}}
 }
 function detect(){
   let memory=null,cores=null
@@ -88,9 +90,9 @@ function detect(){
     const value=Number(navigator.hardwareConcurrency)
     if(Number.isFinite(value)&&value>0)cores=value
   }catch{}
-  const {gpu,api,backend}=contextInfo()
+  const {gpu,api,backend,glVersion}=contextInfo()
   const tier=classifyDevice({memory,cores,gpu})
-  return {memory,cores,gpu,api,backend,tier,reason:detectionReason({memory,cores,gpu,tier})}
+  return {memory,cores,gpu,api,backend,glVersion,tier,reason:detectionReason({memory,cores,gpu,tier})}
 }
 
 export function initAdaptiveQuality(){
@@ -100,7 +102,7 @@ export function initAdaptiveQuality(){
       state.initialized=true
       const detected=detect()
       state.detected=detected.tier
-      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu,api:detected.api,backend:detected.backend,reason:detected.reason,error:''}
+      state.report={memory:detected.memory,cores:detected.cores,gpu:detected.gpu,api:detected.api,backend:detected.backend,glVersion:detected.glVersion,reason:detected.reason,error:''}
     }
     state.mode=preference('qualityMode')
     state.tier=state.mode==='auto'?state.detected:state.mode
@@ -121,7 +123,8 @@ export function qualityReport(){
   return {
     mode:state.mode,detected:state.detected,effective:state.tier,
     memory:state.report.memory,cores:state.report.cores,gpu:state.report.gpu,
-    api:state.report.api,backend:state.report.backend,
+    api:state.report.api,backend:state.report.backend,glVersion:state.report.glVersion,
+    renderer:'WebGLRenderer',three:'r'+REVISION,
     reason:state.report.reason,error:state.report.error,lookDev:adaptiveSettings().lookDev===true
   }
 }

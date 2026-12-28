@@ -71,7 +71,7 @@ export function qualityPipeline(renderer,restoreMaterials){
   const previous=new T.Matrix4(),now=new T.Matrix4(),inverse=new T.Matrix4(),original=new T.Matrix4()
   const u=composite.uniforms
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
-  const stats={width:0,height:0,samples:0,hdr:float,processing:false,calls:0,triangles:0}
+  const stats={width:0,height:0,samples:0,hdr:float,processing:false,calls:0,triangles:0,passes:0}
   const budget=frameBudget(renderer,stats)
   let evict,diffusion
   function trim(){
@@ -81,6 +81,7 @@ export function qualityPipeline(renderer,restoreMaterials){
     for(const t of fast)t.setSize(1,1)
   }
   function pass(material,to){
+    stats.passes++
     quad.material=material
     renderer.setRenderTarget(to)
     renderer.render(quad,view)
@@ -122,6 +123,7 @@ export function qualityPipeline(renderer,restoreMaterials){
       // passes), not only the last pass, so the overlay can compare drag and
       // idle cost. Frame numbers stay untouched by info.reset().
       const info=renderer.info,autoReset=info?.autoReset
+      stats.passes=0
       if(info){info.autoReset=false;info.reset()}
       try{renderScene(scene,camera,orbit,look,still,level,output)}
       finally{
@@ -167,6 +169,7 @@ export function qualityPipeline(renderer,restoreMaterials){
       surface.setSize(w,h)
       try{
         renderer.setRenderTarget(surface)
+        stats.passes++
         glasses.render(scene,camera,!output&&!still)
         if(diffusion)diffusion.draw(scene,camera,surface,settings,camera.userData.dragging)
         else{
@@ -240,8 +243,11 @@ export function qualityPipeline(renderer,restoreMaterials){
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
         }
         renderer.setRenderTarget(frame)
+        stats.passes++
         glasses.render(scene,camera,!output&&!still)
-        let src=diffusion?diffusion.draw(scene,camera,frame,settings,camera.userData.dragging):frame.texture
+        let src
+        if(diffusion){stats.passes++;src=diffusion.draw(scene,camera,frame,settings,camera.userData.dragging)}
+        else src=frame.texture
         resolve.uniforms.incoming.value=src
         if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture

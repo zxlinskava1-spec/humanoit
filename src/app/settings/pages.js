@@ -137,7 +137,7 @@ function qualityPage(draft,change){
     if(report.gpu)parts.push(report.gpu)
     const device=parts.length?' Device: '+parts.join(' · '):''
     const detected=report.mode==='auto'?' (detected '+label(report.detected)+')':''
-    const graphics=report.api?' Graphics: '+report.api+(report.backend?' via '+report.backend:'')+'.':''
+    const graphics=report.api?' Renderer '+report.renderer+' ('+report.three+')'+(report.glVersion?' '+report.glVersion:'')+', '+report.api+(report.backend?' via '+report.backend:'')+'.':''
     status.textContent='Effective now: '+label(report.effective)+detected+'.'+device+(report.reason?' ['+report.reason+']':'')+(report.error?' Detection error: '+report.error:'')+graphics+' Look-dev quality: '+(report.lookDev?'on':'off')+'.'
     perf.textContent=describePerformance(lastPerformance())
   }
@@ -147,7 +147,7 @@ function qualityPage(draft,change){
   return div('',option('Quality preset',control,
     'Auto reads available memory, CPU cores and the GPU at launch. High keeps the full render. Balanced and Performance lower render size, detail, effects, texture size and animation frame rate. Saved projects keep their Creator profiles.'),status,perf,
     check('On-screen frame overlay (debug)',draft.perfOverlay,v=>{setPerfOverlay(v);change('perfOverlay',v)},
-      'Show live FPS, frame time, CPU and GPU milliseconds, render scale, draw calls and triangles over the viewport while the view renders.'))
+      'Show live FPS, rolling frame time, CPU submit, input, matrix and raycast milliseconds, GPU milliseconds when the device timer is available, render scale, draw calls, triangles and passes over the viewport while the view renders.'))
 }
 
 // Pages own their controls and searchable aliases. The dialog retains the

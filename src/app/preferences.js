@@ -9,8 +9,11 @@ export const textureSizes=[[512,'512 px'],[1024,'1K'],[2048,'2K'],[4096,'4K']]
 export const captureSizes=[[0,'Viewport resolution'],[2048,'2K · 2048 px'],[3840,'4K · 3840 px'],[6144,'6K · 6144 px']]
 export const units={cm:'Centimetres',mm:'Millimetres',in:'Inches'}
 const defaults={limitHeadScale:true,hideResearchHair:false,units:'cm',showEnds:false,ruler:true,allBones:false,textureSize:2048,qualityMode:'auto',boneNames:'plain',captureSize:0,transparentPNG:false,'sitting.fullBake':true,perfOverlay:false}
+const androidApp=()=>typeof window!=='undefined'&&(window.__humanoitAndroidApp===true||window.Capacitor?.isNativePlatform?.()===true)
 export function preference(key){
-  const fallback=defaults[key],value=pref(key,fallback)
+  // The frame-time overlay starts on in the Android app build. The Settings
+  // switch, a stored value or a ?perf=0 URL flag can still turn it off.
+  const fallback=key==='perfOverlay'&&androidApp()?true:defaults[key],value=pref(key,fallback)
   if(key==='units')return typeof value==='string'&&Object.hasOwn(units,value)?value:fallback
   if(key==='boneNames')return typeof value==='string'&&Object.hasOwn(boneNames,value)?value:fallback
   if(key==='qualityMode')return ['auto','high','balanced','performance'].includes(value)?value:fallback
