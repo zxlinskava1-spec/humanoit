@@ -100,20 +100,24 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
+          VERSION=$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' android/app/build.gradle | head -n 1)
+          if [ -z "$VERSION" ]; then
+            echo "versionName is missing in android/app/build.gradle"
+            exit 1
+          fi
           if [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
           elif [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
           else
-            VERSION=$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' android/app/build.gradle | head -n 1)
-            if [ -z "$VERSION" ]; then
-              echo "versionName is missing in android/app/build.gradle"
-              exit 1
-            fi
-            TAG="v${VERSION}-android"
+            TAG="v${VERSION}"
           fi
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-android$'; then
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-android)?$'; then
             echo "Invalid Android release tag: $TAG"
+            exit 1
+          fi
+          if [ "${TAG#v}" != "$VERSION" ] && [ "${TAG#v}" != "$VERSION-android" ]; then
+            echo "Tag $TAG does not match versionName $VERSION in android/app/build.gradle"
             exit 1
           fi
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
@@ -131,9 +135,9 @@ jobs:
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             if [ -f "$NOTES" ]; then
-              gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
+              gh release create "$TAG" --title "Humanoit Android ($TAG)" --notes-file "$NOTES"
             else
-              gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --generate-notes
+              gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
             fi
           fi
           gh release upload "$TAG" "$APK_PATH" --clobber
