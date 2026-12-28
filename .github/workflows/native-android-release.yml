@@ -1,0 +1,166 @@
+name: Native Android Release APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-android-release.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional release tag (defaults to v0.1.0-android)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, verify and publish native release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORK_DIR: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Prepare optional release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            test -s "$KEYSTORE_PATH"
+            echo "Using secret-backed release keystore."
+          else
+            echo "No keystore secrets set; release build uses the standard debug signing key."
+          fi
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run core invariant checks
+        working-directory: native
+        run: node tools/checks.mjs --core-only
+
+      - name: Build release APK
+        working-directory: native
+        run: gradle --no-daemon assembleRelease
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-}"
+          if [ -z "$TAG" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              TAG="$GITHUB_REF_NAME"
+            else
+              TAG="v0.1.0-android"
+            fi
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-android(-[A-Za-z0-9._-]+)?$'; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Release tag: $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve single Gradle APK and checksum
+        run: |
+          set -euo pipefail
+          APK_DIR="native/app/build/outputs/apk/release"
+          mapfile -t APKS < <(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one release APK in $APK_DIR, found ${#APKS[@]}" >&2
+            printf '%s\n' "${APKS[@]}" >&2
+            exit 1
+          fi
+          APK_PATH="${APKS[0]}"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "Release APK is missing or empty: $APK_PATH" >&2
+            exit 1
+          fi
+          SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "SHA256=$SHA256" >> "$GITHUB_ENV"
+          echo "APK_PATH: $APK_PATH" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK_PATH"
+
+      - name: Publish release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "Humanoit Native $TAG" \
+              --notes "Native Android release $TAG built from ${GITHUB_SHA}."
+          fi
+
+      - name: Upload APK directly to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "$APK_PATH" --clobber
+
+      - name: Verify release asset and SHA-256
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets,isDraft,url,name > release.json
+          node - "$APK_PATH" "$SHA256" release.json <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const [apkPath, sha256, jsonPath] = process.argv.slice(2);
+          const release = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+          const name = path.basename(apkPath);
+          const asset = (release.assets || []).find((a) => a.name === name);
+          if (!asset) throw new Error(`Release ${release.name} has no asset named ${name}`);
+          const expected = `sha256:${sha256}`;
+          if (asset.digest !== expected) {
+            throw new Error(`Asset digest mismatch: expected ${expected}, got ${asset.digest}`);
+          }
+          if (asset.size !== fs.statSync(apkPath).size) {
+            throw new Error('Asset size does not match the local APK');
+          }
+          console.log(`Verified ${asset.name} (${sha256}) in release ${release.url} (draft=${release.isDraft})`);
+          NODE
+          echo "RELEASE_URL=$(node -p "JSON.parse(require('node:fs').readFileSync('release.json','utf8')).url")" >> "$GITHUB_ENV"
+          echo "Verified asset: $TAG / $(basename "$APK_PATH") / sha256:$SHA256" >> "$GITHUB_STEP_SUMMARY"
