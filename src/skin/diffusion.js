@@ -88,6 +88,8 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   // Mix two complete GGX lobes with a common Fresnel response.
   PhysicalMaterial oilMat=mat;
   oilMat.roughness=min(mat.roughness,skinFilmWidth);
+  // Dual-lobe finish: the T-zone oil lobe is tighter than the tissue lobe.
+  if(skinPBR.y>0.)oilMat.roughness=clamp(oilMat.roughness-.055*skinPBR.y,.11,.6);
   vec3 base,oil;
   if(lookDev>.5){
     // Look-dev tier: the deeper tissue lobe follows a smoothed surface
@@ -109,11 +111,12 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   float film=lipCoating(vForm);
   if(film>0.){
     PhysicalMaterial coat=mat;
-    coat.roughness=clamp(.45-.265*cosmetics.y,.205,.5);
+    // Lip clearcoat: lower roughness and a stronger coat lobe.
+    coat.roughness=clamp(.45-.265*cosmetics.y-.13*skinPBR.w,.14,.5);
     float glancing=pow(1.-saturate(dot(N,V)),5.);
     float fresnel=.032+.968*glancing;
     coat.specularColor=vec3(.032);
-    float amount=film*cosmetics.y;
+    float amount=film*clamp(cosmetics.y+.36*skinPBR.w,0.,1.);
     sheen=mix(sheen*(1.-fresnel*amount),BRDF_GGX(L,V,N,coat),amount);
   }
   // A grazing light behind the ear cannot reach the floor of the bowl
@@ -151,6 +154,21 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
     response*=exp2(-.71*thumbDensity*smoothstep(.2,.76,t));
   sum.directDiffuse+=lit*response;
   skinEnergy+=lit*(abs(delta)+trans);
+  // Thin-skin subsurface scattering: warm transmission through ears,
+  // nostrils and lips. Side and back light gives the strongest glow; a
+  // small frontal term keeps thin tissue from looking solid.
+  if(skinPBR.x>0.){
+    float thin=1.-smoothstep(2.2,9.5,thickness);
+    float ear=smoothstep(.052,.078,abs(vForm.x))*(1.-smoothstep(.05,.09,vForm.z))
+      *smoothstep(1.49,1.55,vForm.y)*(1.-smoothstep(1.62,1.69,vForm.y));
+    float lips=lipBorder(vForm)*vLipBand.z;
+    float thinMask=clamp(thin*.85+ear*(1.-thin*.85)+.62*lips+.52*vFeatures.y,0.,1.4);
+    float wrap=pow(saturate(1.-t*t),1.5);
+    vec3 sss=lit*vec3(1.,.40,.24)*skinWeight*skinPBR.x*thinMask*skinRenderFlags.x
+      *(.18*max(t,0.)+.95*wrap+.55*max(0.,-t));
+    sum.directDiffuse+=sss;
+    skinEnergy+=sss;
+  }
 
   float fuzz=pow(1.-saturate(dot(skinMacroNormal,V)),3.)*(.14+.86*max(t,0.));
   sum.directSpecular+=light.color*fuzz*skinFuzzWeight*.19*skinWeight;

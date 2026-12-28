@@ -104,5 +104,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="$RELEASE_TAG"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
+          NOTES=".github/release-notes/${TAG}.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            :
+          elif [ -f "$NOTES" ]; then
+            gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
+          else
+            gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
+          fi
           gh release upload "$TAG" "$RUNNER_TEMP/humanoit-android-release.apk" --clobber

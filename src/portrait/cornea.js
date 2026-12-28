@@ -286,13 +286,18 @@ if(lookDev>.5){
   // A broader wet lobe under the sharp catchlight keeps the bulge soft.
   film+=vec3(.55,.74,1.)*pow(1.-saturate(dot(wetN,V)),3.2)*.11;
 }
-float gloss=mix(.09,1.55,eyeWet);
-if(tintGlobe.a>0.&&finishGlobe.x>=0.)gloss=mix(gloss,1.55*(1.-finishGlobe.x),tintGlobe.a);
+float gloss=mix(.11,1.8,eyeWet);
+if(tintGlobe.a>0.&&finishGlobe.x>=0.)gloss=mix(gloss,1.8*(1.-finishGlobe.x),tintGlobe.a);
 if(tintLacrimalFluid.a>0.&&tintLacrimalFluid.x>=0.)
   film=mix(film,tintLacrimalFluid.rgb*(film+.3),tintLacrimalFluid.a);
 outgoingLight=totalDiffuse*mix(1.,.78,corneal)+totalEmissiveRadiance;
 outgoingLight+=diffuseColor.rgb*focused*corneal*.34;
-outgoingLight+=gloss*visibility*mix(.18,1.,corneal)*min(.22,fresnel)*reflected;
+// Clearcoat: a thin tear film over the cornea gives a sharper catchlight
+// and a grazing sheen. The lower-lid meniscus picks up the same film.
+float coatFresnel=.03+.97*pow(1.-saturate(dot(wetN,V)),5.);
+outgoingLight+=gloss*visibility*mix(.18,1.,corneal)*min(.34,fresnel)*reflected;
+outgoingLight+=gloss*visibility*mix(.42,1.,corneal)*coatFresnel*vec3(.70,.84,1.)*.42;
+outgoingLight+=gloss*visibility*meniscus*min(.26,fresnel)*reflected*.5;
 outgoingLight+=gloss*openEye*meniscus*film*corners*(.68+.19*sin(127.*across)+.13*cos(69.*across));
 #include <opaque_fragment>
 `

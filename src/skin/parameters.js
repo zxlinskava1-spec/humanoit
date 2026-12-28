@@ -49,6 +49,12 @@ const groups={
     ['skinDepth','Penetration',4,'Backlight attenuation length for red light.',.5,10,.1,'mm'],
     ['skinForward','Forward scatter',45,'Concentrate transmitted light toward the light source.']
   ],
+  'PBR finish':[
+    ['skinSSS','Thin-skin SSS',100,'Warm light transmission through thin areas such as ears, nostrils and lips.',0,200],
+    ['skinTZone','T-zone sheen',70,'Separate the tight T-zone highlight from the matte cheeks.',0,200],
+    ['skinCreviceAO','Crevice occlusion',65,'Deepen contact shadows in the eyelids, nostrils, philtrum and mouth corners.',0,200],
+    ['skinLipCoat','Lip clearcoat',55,'Lower lip roughness and add a clearcoat highlight.',0,200]
+  ],
   'Oil & highlights':[
     ['skinRoughness','Roughness',52,'Width of the broad skin reflection.'],
     ['skinIOR','Refractive index',1.42,'Surface index of refraction controlling Fresnel reflectance.',1.25,1.65,.01,''],
@@ -137,6 +143,6 @@ export function readSkin(look){
 }
 export function applyFinish(look,key){
   // Leave the individual's underlying complexion and optical profile alone.
-  for(const g of skinGroups)if(!g.fidelity&&!['Library detail','Body detail','Body pigmentation','Photo detail','Pigment','Subsurface scattering'].includes(g.name))
+  for(const g of skinGroups)if(!g.fidelity&&!['Library detail','Body detail','Body pigmentation','Photo detail','Pigment','Subsurface scattering','PBR finish'].includes(g.name))
     for(const c of g.controls)look[c.id]=finishes[key]?.[c.id]??c.default
 }

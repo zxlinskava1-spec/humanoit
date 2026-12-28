@@ -30,7 +30,7 @@ export function skinValues(look){
 
 export function readSkinFile({format,skin}){
   if(!['humanoit-skin-1','forma-skin-1'].includes(format)||!skin||!validTone(skin.skin)||!baseControls.every(({id})=>
-    Number.isFinite(skin[id])||!(id in skin)&&/^(skinTile|skinPatch|skinBodyDefinition|skinBodyTexture|skinMap|skinClusters|skinCheekOil|skinOilBreak|skinGrain|skinPoreZone)/.test(id)))
+    Number.isFinite(skin[id])||!(id in skin)&&/^(skinTile|skinPatch|skinBodyDefinition|skinBodyTexture|skinMap|skinClusters|skinCheekOil|skinOilBreak|skinGrain|skinPoreZone|skinSSS|skinTZone|skinCreviceAO|skinLipCoat)/.test(id)))
     throw Error('Invalid skin file')
   validateSkinIdentity(skin)
   for(const key of ['skinMotion','skinMotionProcedural']){

@@ -66,4 +66,33 @@ MicroSample skinNormals(vec3 p,float scale,float amount){
   m.cavity=(moments.x-.12783)*fade*amount;
   m.variance=mix(.00865,variance,fade)*amount*amount;
   return m;
+}
+// A second, finer octave of the same baked tile. The repeat is 2.67 times
+// smaller with its own phase, so close-ups show layered pores instead of one
+// enlarged repeat. It fades out before it can alias.
+MicroSample skinPoreMicro(vec3 p,float scale,float amount){
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  float footprint=max(length(dx),length(dy))/scale;
+  float fade=1.-smoothstep(.00016,.00054,footprint);
+  MicroSample m;
+  m.slope=vec3(0.);m.cavity=0.;m.variance=0.;m.fade=fade;
+  if(fade<=0.||amount<=0.)return m;
+  vec3 w=abs(cross(dx,dy));
+  w/=max(1.e-16,max(w.x,max(w.y,w.z)));
+  w*=w;w*=w;
+  w/=max(1.e-6,w.x+w.y+w.z);
+  float frequency=1./(.0192*scale);
+  vec3 uv=p*frequency+vec3(.173,.619,.287);
+  dx*=frequency;dy*=frequency;
+  vec4 a=textureGrad(skinMicro,uv.zy+.137,dx.zy,dy.zy);
+  vec4 b=textureGrad(skinMicro,uv.xz-.411,dx.xz,dy.xz);
+  vec4 c=textureGrad(skinMicro,uv.xy+.293,dx.xy,dy.xy);
+  vec2 bias=vec2(128./255.);
+  vec3 slope=vec3(0.,a.g-bias.y,a.r-bias.x)*w.x
+            +vec3(b.r-bias.x,0.,b.g-bias.y)*w.y
+            +vec3(c.rg-bias,0.)*w.z;
+  vec2 moments=a.ba*w.x+b.ba*w.y+c.ba*w.z;
+  m.slope=slope*(amount*fade);
+  m.cavity=(moments.x-.12783)*fade*amount;
+  return m;
 }`

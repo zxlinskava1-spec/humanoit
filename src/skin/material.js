@@ -37,7 +37,7 @@ export function skinMaterial(complexion){
   const map=complexion.uniforms.dermis.value
   let stamp,patchesLoaded=false
   const uniforms={...identityUniforms(),skinDiffusion:{value:lut}}
-  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches']){
+  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches','PBR']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
   function update(look){
@@ -76,6 +76,7 @@ export function skinMaterial(complexion){
     uniforms.skinPattern.value.set(s.skinMottle*.01,s.skinFreckleSize*.01,s.skinFreckleDark*.01,s.skinSpots*.01)
     uniforms.skinRegion.value.set(s.skinEye*.01,s.skinJoint*.01,s.skinSun*.01,s.skinIndirectAO*.01)
     uniforms.skinSpecks.value.set(s.skinBodySpots*.01,0,s.skinCrevice*.01,0)
+    uniforms.skinPBR.value.set(s.skinSSS*.01,s.skinTZone*.01,s.skinCreviceAO*.01,s.skinLipCoat*.01)
     updateSkinHighlights(uniforms,look,s)
     complexion.uniforms.skinFinish.value.set(s.skinTexture*.01,s.skinRoughness*.01,s.skinFlush*.01,s.skinFreckles*.01)
     return s
@@ -85,7 +86,7 @@ export function skinMaterial(complexion){
 
 // Input coordinates are the undeformed, welded template in metres. Two
 // rotated scales keep large pigmentation independent of the pore repeat.
-export const skinGLSL=microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
+export const skinGLSL='uniform vec4 skinPBR;\n'+microGLSL+libraryGLSL+bodyPatchGLSL+identityGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
@@ -120,6 +121,10 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   vec4 fine=complexionSample(p/skinRelief.x);
   bool identity=skinPoreOffset.w>0.;
   if(identity)directionalPores(p,skinRelief.x,1.34*zone*region*skinSpecks.y,face*zone,relief,fine);
+  // Finer second pore octave keeps close-ups organic on the whole body.
+  MicroSample finePores=skinPoreMicro(p,skinRelief.x,1.12*zone*region*skinSpecks.y);
+  relief.slope+=finePores.slope;
+  relief.cavity+=.55*finePores.cavity;
   vec4 broad=complexionSample(p*.277+vec3(.34,.73,.16));
   vec4 spots=complexionSample(p/skinPattern.y+vec3(.021,.051,.011));
   float mottle=.72*(broad.g-.5)+.28*(fine.g-.5);
@@ -131,6 +136,20 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   oil=clamp(oil+.64*sheen,0.,.9);
   float rough=complexionRoughness(p,fine)-.155*sheen;
   rough=clamp(rough+zone*(.145*dry-.088*sweat-.046*center*skinOil.z),.22,.94);
+  // Dual-lobe finish: matte cheeks against a tight T-zone highlight.
+  float tzone=clamp(center*(1.-.55*cheek),0.,1.);
+  float dual=skinPBR.y;
+  oil=clamp(oil+dual*(.17*tzone-.12*cheek),0.,.92);
+  rough=clamp(rough-dual*(.075*tzone-.085*cheek),.2,.95);
+
+  // Micro-cavity occlusion in eyelids, nostrils, philtrum and mouth corners.
+  float lid=front*(patchAt(q,vec2(32.,3.2),vec2(17.,1.9))+patchAt(q,vec2(32.,-6.6),vec2(17.,1.7)));
+  float nostril=front*patchAt(q,vec2(10.2,-35.8),vec2(6.2,4.6));
+  float philtrum=front*patchAt(q,vec2(0.,-45.5),vec2(3.4,7.5));
+  float mouthCorner=front*patchAt(q,vec2(24.5,-63.2),vec2(3.8,4.6));
+  float crevice=clamp(lid*.70+nostril*.82+philtrum*.60+mouthCorner*.78,0.,1.)*zone*skinPBR.z;
+  rough=clamp(rough+.15*crevice,.22,.94);
+  oil=clamp(oil*(1.-.58*crevice),0.,.9);
 
   rough=clamp(rough+.119*relief.cavity+.85*relief.variance,.22,.94);
   oil=clamp(oil-.24*relief.cavity,0.,.9);
@@ -193,6 +212,8 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   vec3 varied=tone*exp(vec3(.12,-.34,-.23)*flush-vec3(.87,1.37,1.63)*pigment
                 -vec3(.39,.53,.27)*eyes*skinRegion.x-vec3(.29,.47,.68)*sun*skinRegion.z);
   varied*=exp(identityTint+red*vec3(.27,-.32,-.48));
+  // Warm-biased contact darkening inside the crevice masks.
+  varied*=exp(-crevice*vec3(.78,1.0,1.1));
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
@@ -214,6 +235,10 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   // default scalar map uses ridge height as a proxy for roughness.
   sampleData.rough=clamp(rough-.28*chart.r*(1.-lipControls.y)+.44*chart.b-.13*chart.a,.2,.95);
   sampleData.oil=mix(oil,.94,chart.a);
+  // Lip clearcoat: lower roughness and raise the wet lobe on the lips.
+  float lipCoat=skinPBR.w*clamp(lipBorder(p)*vLipBand.z,0.,1.);
+  sampleData.rough=clamp(sampleData.rough-.105*lipCoat,.12,.95);
+  sampleData.oil=mix(sampleData.oil,.95,clamp(.24*lipCoat,0.,1.));
   sampleData.sweat=sweat;
   return sampleData;
 }`
