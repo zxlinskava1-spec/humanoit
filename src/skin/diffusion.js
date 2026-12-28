@@ -152,23 +152,30 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   // soft pad at its sides. Keep ambient light and surface glints intact.
   if(thumbDensity>0.)
     response*=exp2(-.71*thumbDensity*smoothstep(.2,.76,t));
-  sum.directDiffuse+=lit*response;
-  skinEnergy+=lit*(abs(delta)+trans);
   // Thin-skin subsurface scattering: warm transmission through ears,
-  // nostrils and lips. Side and back light gives the strongest glow; a
-  // small frontal term keeps thin tissue from looking solid.
+  // nostrils and lips. Restrict it to thin edge and back-lit regions so
+  // it cannot lift frontal nose or eyelid highlights. Blend it into the
+  // diffuse response with a warm tint that stays at or below one on each
+  // channel, so it replaces energy instead of stacking on diffuse and
+  // specular highlights.
+  float sssAmount=0.;
+  vec3 sssTint=vec3(1.,.60,.42);
   if(skinPBR.x>0.){
-    float thin=1.-smoothstep(2.2,9.5,thickness);
+    float thin=1.-smoothstep(1.6,6.5,thickness);
     float ear=smoothstep(.052,.078,abs(vForm.x))*(1.-smoothstep(.05,.09,vForm.z))
       *smoothstep(1.49,1.55,vForm.y)*(1.-smoothstep(1.62,1.69,vForm.y));
     float lips=lipBorder(vForm)*vLipBand.z;
-    float thinMask=clamp(thin*.85+ear*(1.-thin*.85)+.62*lips+.52*vFeatures.y,0.,1.4);
-    float wrap=pow(saturate(1.-t*t),1.5);
-    vec3 sss=lit*vec3(1.,.40,.24)*skinWeight*skinPBR.x*thinMask*skinRenderFlags.x
-      *(.18*max(t,0.)+.95*wrap+.55*max(0.,-t));
-    sum.directDiffuse+=sss;
-    skinEnergy+=sss;
+    float thinMask=clamp(thin*.80+ear*(1.-thin*.80)+.65*lips+.55*vFeatures.y,0.,1.);
+    // Back light and grazing silhouette light only. A front-lit surface
+    // (t > 0 on the camera-facing side) gets no added lift.
+    float edge=pow(1.-saturate(dot(N,V)),2.);
+    float edgeLit=edge*saturate(1.-1.35*max(t,0.));
+    float gate=saturate(back+edgeLit);
+    sssAmount=clamp(clamp(skinPBR.x,0.,1.)*thinMask*gate*skinWeight*skinRenderFlags.x,0.,.85);
+    response=mix(response,response*sssTint,sssAmount);
   }
+  sum.directDiffuse+=lit*response;
+  skinEnergy+=lit*(abs(delta)+trans+abs(response*(sssTint-1.)*sssAmount));
 
   float fuzz=pow(1.-saturate(dot(skinMacroNormal,V)),3.)*(.14+.86*max(t,0.));
   sum.directSpecular+=light.color*fuzz*skinFuzzWeight*.19*skinWeight;

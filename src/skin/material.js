@@ -147,8 +147,9 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   float nostril=front*patchAt(q,vec2(10.2,-35.8),vec2(6.2,4.6));
   float philtrum=front*patchAt(q,vec2(0.,-45.5),vec2(3.4,7.5));
   float mouthCorner=front*patchAt(q,vec2(24.5,-63.2),vec2(3.8,4.6));
-  float crevice=clamp(lid*.70+nostril*.82+philtrum*.60+mouthCorner*.78,0.,1.)*zone*skinPBR.z;
-  rough=clamp(rough+.15*crevice,.22,.94);
+  // Clamp the occlusion factor to [0,1]. It may only darken folds.
+  float crevice=clamp(clamp(lid*.70+nostril*.82+philtrum*.60+mouthCorner*.78,0.,1.)*zone*clamp(skinPBR.z,0.,1.),0.,1.);
+  rough=clamp(rough+.12*crevice,.22,.94);
   oil=clamp(oil*(1.-.58*crevice),0.,.9);
 
   rough=clamp(rough+.119*relief.cavity+.85*relief.variance,.22,.94);
@@ -212,8 +213,9 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   vec3 varied=tone*exp(vec3(.12,-.34,-.23)*flush-vec3(.87,1.37,1.63)*pigment
                 -vec3(.39,.53,.27)*eyes*skinRegion.x-vec3(.29,.47,.68)*sun*skinRegion.z);
   varied*=exp(identityTint+red*vec3(.27,-.32,-.48));
-  // Warm-biased contact darkening inside the crevice masks.
-  varied*=exp(-crevice*vec3(.78,1.0,1.1));
+  // Warm-biased contact darkening inside the crevice masks. The clamped
+  // multiplier stays at or below one, so crevices never add brightness.
+  varied*=clamp(vec3(1.)-crevice*vec3(.78,1.,1.1),0.,1.);
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
