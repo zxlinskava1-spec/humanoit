@@ -37,10 +37,7 @@ struct MicroSample {vec3 slope;float cavity;float variance;float fade;};
 MicroSample skinNormals(vec3 p,float scale,float amount){
   vec3 dx=dFdx(p),dy=dFdy(p);
   float footprint=max(length(dx),length(dy))/scale;
-  // High-tier micro relief stays visible farther from the model. Lower tiers
-  // keep the original fade window.
-  float ld=skinLookDev>.5?1.:0.;
-  float fade=1.-smoothstep(mix(.00038,.00055,ld),mix(.0012,.0021,ld),footprint);
+  float fade=1.-smoothstep(.00038,.0012,footprint);
   MicroSample m;
   m.slope=vec3(0.);
   m.cavity=0.;
@@ -65,8 +62,8 @@ MicroSample skinNormals(vec3 p,float scale,float amount){
             +vec3(c.rg-bias,0.)*w.z;
   vec2 moments=a.ba*w.x+b.ba*w.y+c.ba*w.z;
   float variance=max(0.,.25*moments.y-dot(slope,slope));
-  m.slope=slope*(amount*fade*mix(1.,1.22,ld));
-  m.cavity=(moments.x-.12783)*fade*amount*mix(1.,1.25,ld);
+  m.slope=slope*(amount*fade);
+  m.cavity=(moments.x-.12783)*fade*amount;
   m.variance=mix(.00865,variance,fade)*amount*amount;
   return m;
 }`

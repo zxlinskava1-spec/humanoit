@@ -560,20 +560,7 @@ export async function createSurface(body,{studio=false}={}){
       reflectedLight.indirectSpecular*=1.-.98*cheek;
       reflectedLight.directDiffuse*=1.-.922*cheek;
       reflectedLight.indirectDiffuse*=1.-.64*cheek;
-      reflectedLight.indirectDiffuse+=vec3(.0032,.00049,.00047)*cheek;
-      if(lookDev>.5){
-        // Soft-knee highlight shoulder on the High tier. It compresses the
-        // brightest wet-sheen peaks while keeping their colour ratios, so
-        // the reflection rolls off instead of clipping to flat white.
-        vec3 spec=reflectedLight.directSpecular;
-        float peak=max(spec.r,max(spec.g,spec.b));
-        float knee=.62;
-        if(peak>knee){
-          float rolled=knee+(1.-knee)*(1.-exp(-(peak-knee)/(1.-knee)));
-          spec*=rolled/peak;
-        }
-        reflectedLight.directSpecular=spec;
-      }`)
+      reflectedLight.indirectDiffuse+=vec3(.0032,.00049,.00047)*cheek;`)
       .replace('#include <opaque_fragment>',`
       float grazing=pow(1.-facing,3.);
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);
