@@ -10,13 +10,12 @@ if [ -x /tmp/tools/jdk/bin/java ]; then
   export PATH="/tmp/tools/jdk/bin:/tmp/tools/sdk/platform-tools:$PATH"
 fi
 
-if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-  echo "Gradle wrapper jar is missing. Run: gradle wrapper --gradle-version 8.11.1" >&2
-  exit 1
+if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+  chmod +x ./gradlew
+  ./gradlew --no-daemon assembleRelease
+else
+  gradle --no-daemon assembleRelease
 fi
-
-chmod +x ./gradlew
-./gradlew --no-daemon assembleRelease
 APK_DIR="app/build/outputs/apk/release"
 mapfile -t APKS < <(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
 if [ "${#APKS[@]}" -ne 1 ]; then

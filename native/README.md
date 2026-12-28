@@ -8,7 +8,7 @@ weight, proxy capsule and skin mesh is generated in code at boot.
 
 ```bash
 node tools/checks.mjs --core-only   # workflow lint, source audit, Java core self-tests
-./gradlew assembleRelease           # release APK (JDK 17/21, Android SDK 35)
+gradle assembleRelease              # release APK (Gradle 8.11.1, JDK 17/21, Android SDK 35)
 node tools/checks.mjs               # full checks, including APK manifest/signature/WebView scan
 ```
 
