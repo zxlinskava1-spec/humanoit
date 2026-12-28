@@ -84,6 +84,13 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           cp "$APK" "$RUNNER_TEMP/humanoit-android-release.apk"
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
       - name: Resolve release tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -105,14 +112,15 @@ jobs:
         run: |
           TAG="$RELEASE_TAG"
           NOTES=".github/release-notes/${TAG}.md"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref_type }}" != "tag" ]; then
-              echo "Release $TAG already exists. Skip upload for this ${{ github.event_name }} run."
-              exit 0
+          if [ ! -s "$RUNNER_TEMP/humanoit-android-release.apk" ]; then
+            echo "APK is missing: $RUNNER_TEMP/humanoit-android-release.apk"
+            exit 1
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
+            else
+              gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
             fi
-          elif [ -f "$NOTES" ]; then
-            gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
-          else
-            gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/humanoit-android-release.apk" --clobber
