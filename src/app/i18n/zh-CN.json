@@ -6003,5 +6003,12 @@
   "Community character": "社区角色",
   "Preset file to propose for the Humanoit library": "可提交到 Humanoit 资源库的预设文件",
   "No community presets yet.": "暂无社区预设。",
-  "Add yours": "添加你的预设"
+  "Add yours": "添加你的预设",
+  "Download Project": "下载项目",
+  "Browser Downloads + Local Storage": "浏览器下载 + 本地存储",
+  "Quick-resume snapshot": "快速恢复快照",
+  "Folder access is not available in this browser. Use Download Project instead.": "此浏览器不支持文件夹访问。请改用“下载项目”。",
+  "Folder access was denied. Use Download Project instead.": "文件夹访问被拒绝。请改用“下载项目”。",
+  "Save to Downloads and keep a quick-resume copy in this browser.": "保存到“下载”文件夹，并在此浏览器中保留一份快速恢复副本。",
+  "Use Download Project or save a preset in the editor to keep a quick-resume snapshot here.": "使用“下载项目”或在编辑器中保存预设，在此保留一份快速恢复快照。"
 }

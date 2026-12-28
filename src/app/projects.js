@@ -1,5 +1,6 @@
 import {launcher,saveAs,unsavedChanges} from './nixie/project-dialogs.js'
-import {bundle,readProject,needsPrivateCopy,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory} from './storage.js'
+import {bundle,readProject,needsPrivateCopy,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory,saveProject as saveBrowserProject} from './storage.js'
+import {usesDownloadFallback,permissionFailure,triggerDownload} from '../platform/web/portable-projects.js'
 import {engineFor,openPreset} from './runtime.js'
 import {resetPoint} from './reset.js'
 import {thumbnail} from './photo.js'
@@ -151,6 +152,40 @@ export function projectWorkspace(ctx){
     })
     if(!ok)throw error||Error('Finish the current operation before saving.')
   }
+  // Tier 2: no granted directory handle. Write the portable project to the
+  // device Downloads folder and keep an IndexedDB quick-resume snapshot.
+  async function downloadProject(name,signal){
+    const origin=ctx.origin
+    let error
+    const ok=await ctx.task('Saving project…',async()=>{
+      try{
+        autosave.cancel()
+        const snapshot=ctx.snapshot(true)
+        const original=snapshot.hairHistoryId,originalName=snapshot.name
+        const id=ctx.saveId,targetId=id??crypto.randomUUID()
+        const fork=!!(original&&!id&&(origin.file||ctx.saved.some(row=>row.state.hairHistoryId===original)))
+        snapshot.name=name
+        if(fork)snapshot.hairHistoryId=targetId
+        const thumb=await ctx.motion.still(()=>thumbnail(ctx))
+        const bytes=await bundle(snapshot,thumb)
+        signal?.throwIfAborted()
+        if(ctx.origin!==origin)throw Error('Project switched during save.')
+        const savedId=await saveBrowserProject(snapshot,thumb,targetId,fork)
+        if(fork)ctx.s.hairHistoryId=snapshot.hairHistoryId=savedId
+        ctx.saved=await listProjects()
+        const row=ctx.saved.find(item=>item.id===savedId)
+        triggerDownload(bytes,name+'.humanoit')
+        if(name&&ctx.origin===origin&&ctx.s.name===originalName)ctx.s.name=snapshot.name
+        await advance(origin,snapshot,{id:savedId,updated:row?.updated??Date.now(),file:undefined,version:undefined},undefined,undefined)
+        autosave.completed(origin)
+        if(ctx.motion.dynamic)ctx.motion.rememberRoutine()
+        ctx.repaint();ctx.dom.library()
+        ctx.notify('Downloaded '+name+'.humanoit · Saved in this browser')
+        return true
+      }catch(e){error=e}
+    })
+    if(!ok)throw error||Error('Finish the current operation before saving.')
+  }
   // MCP uses the same thumbnail, history and conflict checks as Save As.
   // Never turn a stale or missing target into an implicit overwrite.
   async function saveProject(name,signal){
@@ -182,19 +217,34 @@ export function projectWorkspace(ctx){
     }else if(!asNew&&file?.endsWith('.humanoit')){
       try{await write(file,version,undefined,folderId);return true}
       catch(e){
-        if(e.status!==409&&projectStore.connected!==false){ctx.error(e);return false}
+        if(e.status!==409&&projectStore.connected!==false&&!(permissionFailure(e)&&projectStore.choose)){ctx.error(e);return false}
         retry=e.status!==409
         message=e.message
       }
     }
     const name=ctx.origin.migration?ctx.s.name.slice(0,69)+' converted':
       asNew&&file?ctx.s.name.slice(0,75)+' copy':ctx.s.name
-    return saveAs(name,value=>{
+    return saveAs(name,async value=>{
+      if(usesDownloadFallback(projectStore))return downloadProject(value)
+      // A revoked or stale directory permission uses the same download
+      // fallback instead of locking the action or losing the edit.
+      if(projectStore.authorize){
+        try{await projectStore.authorize()}
+        catch(e){
+          if(permissionFailure(e)&&projectStore.choose)return downloadProject(value)
+          throw e
+        }
+      }
       const target=value+'.humanoit'
       // A permission retry may update the original file only. Save As and
       // folder changes always create a new file, even for an identical name.
       const expected=retry&&target===file&&folderId===projectStore.id?version:null
-      return write(target,expected,value,projectStore.id)
+      try{
+        return await write(target,expected,value,projectStore.id)
+      }catch(e){
+        if(permissionFailure(e)&&projectStore.choose)return downloadProject(value)
+        throw e
+      }
     },message)
   }
 

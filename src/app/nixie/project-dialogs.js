@@ -3,6 +3,7 @@
 import {catalog,chooseFolder,projectStore} from '../project-catalog.js'
 import {h,span,div,icon,tool,button,attr,readFile} from '../ui.js'
 import {versionLabel} from './brand.js'
+import {saveAction,usesDownloadFallback} from '../../platform/web/portable-projects.js'
 import {showAbout} from '../about.js'
 import './projects.css'
 
@@ -83,17 +84,23 @@ export function saveAs(name,submit,message=''){
   const error=attr(div('pg-project-error',message),{role:'alert'})
   const path=h('p','pg-project-hint')
   const save=button('Save',null,'Save','pg-btn primary')
+  const saveLabel=save.querySelector('span')
   const cancel=button('Cancel',()=>dialog.close(),'','pg-btn')
   save.type='submit'
   field.value=name
   const basename=()=>field.value.trim().replace(/\.humanoit$/i,'').trim()
-  field.oninput=()=>{
-    const filename=basename()
-    path.textContent=projectStore.folder?projectStore.folder+(filename||'Untitled')+'.humanoit':'Choose where to save this project.'
-    save.disabled=!filename||projectStore.connected===false
+  const update=()=>{
+    const state=saveAction({filename:field.value,folder:projectStore.folder,fallback:usesDownloadFallback(projectStore)})
+    saveLabel.textContent=state.label
+    save.title=state.label==='Download Project'?'Save to Downloads and keep a quick-resume copy in this browser.':''
+    path.textContent=state.status
+    // A valid name always permits saving. Without a granted folder the
+    // action downloads the project and keeps an in-browser snapshot.
+    save.disabled=state.disabled
   }
-  field.oninput()
-  const folder=folderControls(dialog,error,field.oninput)
+  field.oninput=update
+  update()
+  const folder=folderControls(dialog,error,update)
   if(folder)form.append(folder)
   form.append(h('label','pg-project-field',span('','File name'),field),path,error,div('pg-project-form-actions',cancel,save))
   dialog.append(form)
@@ -108,7 +115,7 @@ export function saveAs(name,submit,message=''){
       dialog.close('saved')
     }catch(e){
       error.textContent=e.message
-      form.inert=false;field.oninput()
+      form.inert=false;update()
       dialog.querySelector('.pg-modal-close').disabled=false
       field.focus()
     }
@@ -217,7 +224,7 @@ export function launcher({closed=false,open}){
     }
     if(!projects.length)body.replaceChildren(div('pg-welcome-empty',span('pg-welcome-empty-icon',icon('FolderOpen')),
       span('pg-welcome-empty-title',source==='browser'?'No browser saves':source==='folder'?'No projects in this folder':'No projects yet'),
-      span('pg-welcome-empty-desc',source==='folder'?'Choose a folder containing .humanoit, .ultrahuman or .forma files.':source==='browser'?'Save a preset in the editor to keep a copy here.':'Create a project or import a file, then save it to your workspace.')))
+      span('pg-welcome-empty-desc',source==='folder'?'Choose a folder containing .humanoit, .ultrahuman or .forma files.':source==='browser'?'Use Download Project or save a preset in the editor to keep a quick-resume snapshot here.':'Create a project or import a file, then save it to your workspace.')))
     else if(!selected)body.replaceChildren(div('pg-welcome-nomatch',icon('Search'),'No matching projects',
       button('Clear search',()=>clear.click(),'','pg-btn')))
     else body.replaceChildren(list)

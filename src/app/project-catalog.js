@@ -4,6 +4,7 @@ import {communityCharacters} from './community.js'
 import {presetPreview} from '../epic/package-reader.js'
 import {bodyPreset,names,presetsFor,engines} from './studio-presets.js'
 import {listProjects} from './project-library.js'
+import {directoryAccessAvailable} from '../platform/web/portable-projects.js'
 
 const base='/api/humanoit/projects'
 const hairstyles=base+'/hairstyles'
@@ -86,7 +87,7 @@ export async function catalog(source='recent'){
   if(source==='templates')return [...templates(),...(await communityCharacters()).map(({id,name,author,thumb})=>(
     {community:id,name,thumb,path:'Community · by '+author}))]
   const browser=async()=>(await listProjects()).map(({state,id,thumb,updated})=>({
-    id,name:state.name,thumb,updated,path:'Saved in this browser'
+    id,name:state.name,thumb,updated,path:'Saved in this browser · Quick-resume snapshot'
   }))
   if(source==='browser'||import.meta.env?.MODE==='petite')return browser()
   const {id:folderId,folder}=projectStore
@@ -101,7 +102,7 @@ export async function catalog(source='recent'){
 // Saving an imported character uses the normal, versioned workspace writer.
 export async function chooseFolder(){
   const files=[]
-  if(window.showDirectoryPicker){
+  if(directoryAccessAvailable()){
     const dir=await window.showDirectoryPicker({id:'humanoit-import',mode:'read'})
     for await(const handle of dir.values()){
       if(handle.kind==='file'&&/\.(humanoit|ultrahuman|forma)$/i.test(handle.name))

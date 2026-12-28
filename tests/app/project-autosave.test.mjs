@@ -15,7 +15,7 @@ const result=await build({
     const mocks={
       'project-catalog':'export const projectStore={id:"root",save:(...args)=>globalThis.write(...args)},recordVisit=()=>{}',
       'project-dialogs':'export let launcher,saveAs,unsavedChanges',
-      storage:'export let bundle=(...args)=>globalThis.pack(...args),forkProjectHistory=()=>{},readProject,needsPrivateCopy,listProjects,rememberSavedProject,normalizeProject,saveOutfit',
+      storage:'export let bundle=(...args)=>globalThis.pack(...args),forkProjectHistory=()=>{},readProject,needsPrivateCopy,listProjects,rememberSavedProject,normalizeProject,saveOutfit,saveProject',
       runtime:'export let engineFor,openPreset',
       reset:'export let resetPoint',
       photo:'export const thumbnail=()=>"thumb"',

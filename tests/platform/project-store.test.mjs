@@ -95,6 +95,16 @@ test('remembered access is queried silently, then retried only on explicit autho
   assert.equal(dir.requests,2)
 })
 
+test('a stale remembered handle is cleared so startup falls back without prompting',async()=>{
+  const stale={name:'Broken',queryPermission:async()=>{throw new DOMException('Stale','TypeError')}}
+  const env=fixture(stale),store=await env.open()
+  assert.equal(store.projectsName,null)
+  assert.equal(store.connected,false)
+  assert.equal(env.records.has('workspace'),false)
+  assert.equal(env.picks,0)
+  assert.equal(env.events,0)
+})
+
 test('one unavailable file does not hide other projects or mask lost folder access',async()=>{
   const dir=directory(),store=await fixture(dir).open()
   const entries=dir.values.bind(dir)

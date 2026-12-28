@@ -6,7 +6,7 @@ import {catalog,projectStore} from '../project-catalog.js'
 import {hasNewContent} from '../../platform/content.js'
 import './project-bar.css'
 
-const pathOf=p=>p.file?p.path??(p.folder??projectStore.folder)+p.file:p.id?'Saved in this browser':'Unsaved project'
+const pathOf=p=>p.file?p.path??(p.folder??projectStore.folder)+p.file:p.id?'Saved in this browser · Quick-resume snapshot':'Unsaved project'
 
 function projectList(ctx,anchor){
   const dialog=attr(h('dialog','pg-project-list'),{'aria-label':'Switch project'})

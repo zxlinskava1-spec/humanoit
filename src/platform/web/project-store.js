@@ -5,13 +5,11 @@ import {browserProjects} from './projects.js'
 import {listHairstyles,readHairstyle} from './hairstyles.js'
 import {companionFolder,companionProjects} from './companion-projects.js'
 import {companion} from './companion.js'
+import {chooseDirectory} from './portable-projects.js'
 
 const permission={mode:'readwrite'}
 const changed=()=>problem(409,'The Projects folder changed. Choose a folder and save a new copy.')
-const selectFolder=()=>{
-  if(!window.showDirectoryPicker)throw Error('Open this editor in a browser that supports folder access.')
-  return window.showDirectoryPicker({id:'humanoit-projects',...permission})
-}
+const selectFolder=()=>chooseDirectory('humanoit-projects')
 
 // Serialize changes to the remembered folder and writes from other tabs.
 // Do not hold a lock while the user is interacting with a permission prompt.
@@ -37,7 +35,14 @@ export async function createProjectStore({
   const stored=await load().catch(()=>null)
   if(stored?.projects&&stored.id){
     select(stored)
-    try{connected=await stored.projects.queryPermission(permission)==='granted'}catch{}
+    try{connected=await stored.projects.queryPermission(permission)==='granted'}
+    catch{
+      // A stale or invalid handle cannot be reauthorized. Remove it so Open
+      // and Save fall back to the browser download path cleanly.
+      try{if((await load())?.id===stored.id)await storage(store=>store.delete('workspace'),'readwrite')}catch{}
+      current=null
+      connected=false
+    }
   }
   function setConnected(value){
     if(value===connected)return
