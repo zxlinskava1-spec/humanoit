@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the APK to
-        required: true
-        default: v1.2.0-android
+        description: Release tag to attach the APK to (leave empty to use the Android version)
+        required: false
+        default: ''
   push:
     branches:
       - main
