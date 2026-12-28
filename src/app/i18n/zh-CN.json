@@ -6014,5 +6014,9 @@
   "Soft tissue": "软组织",
   "Always-on tissue physics": "常驻软组织物理",
   "Muscle Softness": "肌肉柔软度",
-  "Firm muscle weight, gravity sag and joint volume. 0% gives the rigid mesh. Default 65%.": "紧实肌肉重量、重力下垂与关节体积。0% 为刚性网格，默认 65%。"
+  "Firm muscle weight, gravity sag and joint volume. 0% gives the rigid mesh. Default 65%.": "紧实肌肉重量、重力下垂与关节体积。0% 为刚性网格，默认 65%。",
+  "Body profile": "身体轮廓",
+  "Male preset": "男性预设",
+  "Female preset": "女性预设",
+  "Neutral": "中性"
 }

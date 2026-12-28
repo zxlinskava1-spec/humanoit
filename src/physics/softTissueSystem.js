@@ -11,22 +11,48 @@ function stored(key,fallback){
   try{return JSON.parse(localStorage.getItem(STORE+key))??fallback}catch{return fallback}
 }
 
+export const GRAVITY_ACCEL=9.81
+export const GROUND_Y=0
+export const FRICTION_STATIC=.7,FRICTION_KINETIC=.45
 export const SOFT_TISSUE_DEFAULTS=Object.freeze({
-  enabled:true,muscleWeight:.65,gravity:.35,
+  enabled:true,muscleWeight:.65,gravity:.35,preset:'neutral',
   dampingRatio:.9,maxStep:.033,maxDisplacementRatio:.025,sleepEpsilon:1e-4,
-  volumeGain:.08,gravityBase:.35
+  volumeGain:.08,gravityBase:.35,
+  // 9.81 m/s^2 maps to the tuned sag scale only through this compliance.
+  gravityCompliance:.35/GRAVITY_ACCEL,
+  contactBias:-.002,contactRadiusRatio:.11
 })
 export const CREASE_GROUPS=Object.freeze(['elbow','knee','shoulder','torso'])
-
+// Profiles change proportions, joint poles, contact radius and tissue stiffness
+// without touching mesh topology, normals or the shared body rig.
+export const TISSUE_PRESETS=Object.freeze({
+  neutral:{pelvicWidth:1,subpubicClearance:1,qAngleDeg:10,kneePoleOffsetDeg:0,
+    shoulderClavicleCoupling:1,cranialCervicalMassRatio:1,stanceKneeFlexion:.06,stanceElbowFlexion:.10,
+    tissueMask:{muscle:1,fat:1,fascia:1},stiffness:1,volumeGain:1},
+  male_preset:{pelvicWidth:.92,subpubicClearance:1.08,qAngleDeg:8,kneePoleOffsetDeg:-2,
+    shoulderClavicleCoupling:1.08,cranialCervicalMassRatio:1.04,stanceKneeFlexion:.05,stanceElbowFlexion:.09,
+    tissueMask:{muscle:1.15,fat:.8,fascia:1.05},stiffness:1.08,volumeGain:.94},
+  female_preset:{pelvicWidth:1.12,subpubicClearance:1.18,qAngleDeg:13.5,kneePoleOffsetDeg:3.5,
+    shoulderClavicleCoupling:.92,cranialCervicalMassRatio:.94,stanceKneeFlexion:.08,stanceElbowFlexion:.12,
+    tissueMask:{muscle:.92,fat:1.2,fascia:.96},stiffness:.94,volumeGain:1.08}
+})
+const presetNames=Object.keys(TISSUE_PRESETS)
 const settings={
   enabled:stored('softTissue',SOFT_TISSUE_DEFAULTS.enabled)!==false,
   muscleWeight:clamp(Number(stored('muscleSoftness',SOFT_TISSUE_DEFAULTS.muscleWeight*100))/100,0,1),
-  gravity:clamp(Number(stored('softTissueGravity',SOFT_TISSUE_DEFAULTS.gravity*100))/100,0,1)
+  gravity:clamp(Number(stored('softTissueGravity',SOFT_TISSUE_DEFAULTS.gravity*100))/100,0,1),
+  preset:stored('softTissuePreset',SOFT_TISSUE_DEFAULTS.preset)
 }
 if(!Number.isFinite(settings.muscleWeight))settings.muscleWeight=SOFT_TISSUE_DEFAULTS.muscleWeight
 if(!Number.isFinite(settings.gravity))settings.gravity=SOFT_TISSUE_DEFAULTS.gravity
+if(!presetNames.includes(settings.preset))settings.preset=SOFT_TISSUE_DEFAULTS.preset
 
 export function softTissueSettings(){return settings}
+export function softTissuePreset(){return TISSUE_PRESETS[settings.preset]??TISSUE_PRESETS.neutral}
+export function setSoftTissuePreset(value){
+  if(presetNames.includes(value))settings.preset=value
+  return settings
+}
 export function setSoftTissueEnabled(value){settings.enabled=!!value;return settings}
 export function setSoftTissueSoftness(value){
   const n=Number(value)
@@ -80,6 +106,7 @@ const qAnchor=new Quaternion(),qInv=new Quaternion(),qParent=new Quaternion(),qC
 const qRestParent=new Quaternion(),qRestChild=new Quaternion(),qRestLocalInv=new Quaternion(),qMotion=new Quaternion()
 const gLocal=new Vector3(),accelV=new Vector3()
 const vAxis=new Vector3(),vCenter=new Vector3(),vRel=new Vector3(),vPerp=new Vector3()
+const vN=new Vector3(),vA=new Vector3(),vB=new Vector3(),vC=new Vector3(),vD=new Vector3()
 const NO_OPTIONS=Object.freeze({dragging:false,pressure:0,force:false})
 
 export function createSoftTissue(body){
@@ -193,12 +220,12 @@ export function createSoftTissue(body){
     cGroup[c]=s.group;cLimit[c]=s.limit;cFactor[c]=s.factor
   }
 
-  const pLength=new Float32Array(pn),pMax=new Float32Array(pn)
+  const pLength=new Float32Array(pn),pMax=new Float32Array(pn),pRadius=new Float32Array(pn)
   const pOffset=new Float32Array(pn*3),pVelocity=new Float32Array(pn*3),pTarget=new Float32Array(pn*3)
   const pPrevPos=new Float32Array(pn*3),pPrevVel=new Float32Array(pn*3),pAwake=new Uint8Array(pn),pHasPrev=new Uint8Array(pn)
   const cFlex=new Float32Array(cn),groupFlex=new Float32Array(4)
   let display=null,frame=null,active=false,busy=false,resetDone=true
-  let lastWeight=settings.muscleWeight,lastEnabled=settings.enabled
+  let lastWeight=settings.muscleWeight,lastEnabled=settings.enabled,lastPreset=settings.preset
 
   function reset(){
     pOffset.fill(0);pVelocity.fill(0);pTarget.fill(0)
@@ -242,8 +269,8 @@ export function createSoftTissue(body){
     }
     const opt=options||NO_OPTIONS
     const force=opt.force===true
-    if(force||resetDone||settings.muscleWeight!==lastWeight||settings.enabled!==lastEnabled){
-      lastWeight=settings.muscleWeight;lastEnabled=settings.enabled
+    if(force||resetDone||settings.muscleWeight!==lastWeight||settings.enabled!==lastEnabled||settings.preset!==lastPreset){
+      lastWeight=settings.muscleWeight;lastEnabled=settings.enabled;lastPreset=settings.preset
       pAwake.fill(1)
     }
     resetDone=false
@@ -256,14 +283,16 @@ export function createSoftTissue(body){
     const rotations=frame.rotations
     const restJoints=frame.restJoints
     const weight=settings.muscleWeight
-    const omega=18+10*(1-weight)
+    const preset=softTissuePreset()
+    const omega=(18+10*(1-weight))*preset.stiffness*(.75+.25*preset.tissueMask.muscle)
     const zeta=SOFT_TISSUE_DEFAULTS.dampingRatio
     const a=zeta*omega
     const wd=omega*Math.sqrt(1-zeta*zeta)
     const decay=Math.exp(-a*step)
     const cs=Math.cos(wd*step),sn=Math.sin(wd*step)
-    // g = -0.35 * gravityScale, where gravityScale = settings.gravity / 0.35.
-    const g=settings.gravity
+    // Downward world gravity is 9.81 m/s^2. Tissue compliance converts it to
+    // the bounded local-space sag target used by the light springs.
+    const g=GRAVITY_ACCEL*settings.gravity*SOFT_TISSUE_DEFAULTS.gravityCompliance
     const eps=SOFT_TISSUE_DEFAULTS.sleepEpsilon,eps2=eps*eps
     let awake=false
     for(let p=0;p<pn;p++){
@@ -277,6 +306,7 @@ export function createSoftTissue(body){
         if(!(length>1e-4))length=proxySegmentLength(p,joints)
         pLength[p]=length>1e-4?length:.18
         pMax[p]=pLength[p]*SOFT_TISSUE_DEFAULTS.maxDisplacementRatio
+        pRadius[p]=Math.max(.012,pLength[p]*SOFT_TISSUE_DEFAULTS.contactRadiusRatio*(.85+.15*preset.tissueMask.fat))
       }
       const maxDisp=pMax[p]
       if(rotations&&pAnchor[p]*4+3<rotations.length)qAnchor.fromArray(rotations,pAnchor[p]*4)
@@ -311,6 +341,21 @@ export function createSoftTissue(body){
       if(accel2>144)accelV.multiplyScalar(12/Math.sqrt(accel2))
       // Inertial lag is opposite to anchor acceleration, then rotated local.
       accelV.multiplyScalar(-.35).applyQuaternion(qInv).add(gLocal)
+      // Static and kinetic ground friction act on the tangential spring
+      // velocity when the anchor is at the floor. The floor normal is world
+      // up rotated into the anchor frame.
+      if(py<=GROUND_Y+.12){
+        vN.set(0,1,0).applyQuaternion(qInv)
+        let vn=pVelocity[k]*vN.x+pVelocity[k+1]*vN.y+pVelocity[k+2]*vN.z
+        const tx=pVelocity[k]-vn*vN.x,ty=pVelocity[k+1]-vn*vN.y,tz=pVelocity[k+2]-vn*vN.z
+        const vt=Math.hypot(tx,ty,tz)
+        if(vt>1e-7){
+          const mu=vt<1e-3?FRICTION_STATIC:FRICTION_KINETIC
+          const drop=Math.min(vt,mu*GRAVITY_ACCEL*step)
+          const s=(vt-drop)/vt
+          pVelocity[k]=tx*s+vn*vN.x;pVelocity[k+1]=ty*s+vn*vN.y;pVelocity[k+2]=tz*s+vn*vN.z
+        }
+      }
       const coef=weight/(omega*omega)
       pTarget[k]=accelV.x*coef;pTarget[k+1]=accelV.y*coef;pTarget[k+2]=accelV.z*coef
       let tl=Math.hypot(pTarget[k],pTarget[k+1],pTarget[k+2])
@@ -343,6 +388,36 @@ export function createSoftTissue(body){
         const ddx=pOffset[k]-pTarget[k],ddy=pOffset[k+1]-pTarget[k+1],ddz=pOffset[k+2]-pTarget[k+2]
         if(ddx*ddx+ddy*ddy+ddz*ddz>eps2){pAwake[p]=1;awake=true}
       }
+    }
+    // Flush capsule separation between adjacent tissue proxies. A tiny bias
+    // keeps contact flush instead of hovering. This is a soft target clamp;
+    // the hard bound remains pMax.
+    for(let a=0;a<pn;a++)for(let b=a+1;b<pn;b++){
+      const fa=pFrom[a]*3,ta=pTo[a]*3,fb=pFrom[b]*3,tb=pTo[b]*3
+      if(fa+2>=joints.length||ta+2>=joints.length||fb+2>=joints.length||tb+2>=joints.length)continue
+      vA.set(joints[ta]-joints[fa],joints[ta+1]-joints[fa+1],joints[ta+2]-joints[fa+2])
+      vB.set(joints[tb]-joints[fb],joints[tb+1]-joints[fb+1],joints[tb+2]-joints[fb+2])
+      vC.set(joints[fa],joints[fa+1],joints[fa+2]);vD.set(joints[fb],joints[fb+1],joints[fb+2])
+      const minDist=pRadius[a]+pRadius[b]+SOFT_TISSUE_DEFAULTS.contactBias
+      // Closest-point parameters on two segments.
+      const r=vC.x-vD.x,ry=vC.y-vD.y,rz=vC.z-vD.z
+      const aa=vA.lengthSq(),ee=vB.lengthSq(),ff=vB.x*r+vB.y*ry+vB.z*rz
+      let s=0,t=0
+      if(aa>1e-8&&ee>1e-8){
+        const cc=vA.x*r+vA.y*ry+vA.z*rz,bb=vA.dot(vB),den=aa*ee-bb*bb
+        s=den>1e-9?clamp((bb*ff-cc*ee)/den,0,1):0
+        t=(bb*s+ff)/ee
+        if(t<0){t=0;s=clamp(-cc/aa,0,1)}else if(t>1){t=1;s=clamp((bb-cc)/aa,0,1)}
+      }else if(aa>1e-8){s=clamp(-(vA.x*r+vA.y*ry+vA.z*rz)/aa,0,1)}
+      else if(ee>1e-8){t=clamp(ff/ee,0,1)}
+      vN.set(vD.x+vB.x*t-(vC.x+vA.x*s),vD.y+vB.y*t-(vC.y+vA.y*s),vD.z+vB.z*t-(vC.z+vA.z*s))
+      const dist=vN.length()
+      if(!(dist>1e-6)||dist>=minDist)continue
+      const push=(minDist-dist)/dist
+      const ka=.5,kb=.5
+      vN.multiplyScalar(push)
+      pTarget[a*3]-=vN.x*ka;pTarget[a*3+1]-=vN.y*ka;pTarget[a*3+2]-=vN.z*ka
+      pTarget[b*3]+=vN.x*kb;pTarget[b*3+1]+=vN.y*kb;pTarget[b*3+2]+=vN.z*kb
     }
     groupFlex.fill(0)
     let flexActive=false
@@ -394,7 +469,7 @@ export function createSoftTissue(body){
       vAxis.set(ax/length,ay/length,az/length)
       vCenter.set(joints[ci],joints[ci+1],joints[ci+2])
       const radius=length*cFactor[c]
-      const gain=SOFT_TISSUE_DEFAULTS.volumeGain*f
+      const gain=SOFT_TISSUE_DEFAULTS.volumeGain*f*softTissuePreset().volumeGain
       const indices=corrIndices[c],weights=corrWeights[c]
       for(let i=0;i<indices.length;i++){
         const w=weights[i]

@@ -78,18 +78,23 @@ jobs:
         working-directory: android
         run: gradle assembleRelease --no-daemon
 
+      - name: Resolve APK path
+        run: |
+          APK_DIR="android/app/build/outputs/apk/release"
+          APKS=$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+          COUNT=$(printf '%s\n' "$APKS" | grep -c . || true)
+          if [ "$COUNT" -ne 1 ]; then
+            echo "Expected exactly one release APK in $APK_DIR, found $COUNT"
+            printf '%s\n' "$APKS"
+            exit 1
+          fi
+          echo "APK_PATH=$APKS" >> "$GITHUB_ENV"
+          echo "APK_PATH: $APKS" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify APK signature
         run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          cp "$APK" "$RUNNER_TEMP/humanoit-android-release.apk"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+          test -s "$APK_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK_PATH"
 
       - name: Resolve release tag
         env:
@@ -101,7 +106,15 @@ jobs:
             TAG="${{ github.ref_name }}"
           else
             VERSION=$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' android/app/build.gradle | head -n 1)
+            if [ -z "$VERSION" ]; then
+              echo "versionName is missing in android/app/build.gradle"
+              exit 1
+            fi
             TAG="v${VERSION}-android"
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-android$'; then
+            echo "Invalid Android release tag: $TAG"
+            exit 1
           fi
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
           echo "Release tag: $TAG" >> "$GITHUB_STEP_SUMMARY"
@@ -112,15 +125,15 @@ jobs:
         run: |
           TAG="$RELEASE_TAG"
           NOTES=".github/release-notes/${TAG}.md"
-          if [ ! -s "$RUNNER_TEMP/humanoit-android-release.apk" ]; then
-            echo "APK is missing: $RUNNER_TEMP/humanoit-android-release.apk"
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "APK is missing: $APK_PATH"
             exit 1
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             if [ -f "$NOTES" ]; then
               gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --notes-file "$NOTES"
             else
-              gh release create "$TAG" --title "Humanoit Android ($TAG)" --generate-notes
+              gh release create "$TAG" --title "Humanoit Android ($TAG)" --draft --generate-notes
             fi
           fi
-          gh release upload "$TAG" "$RUNNER_TEMP/humanoit-android-release.apk" --clobber
+          gh release upload "$TAG" "$APK_PATH" --clobber
