@@ -38,7 +38,7 @@ export const studioLook={
   ...defaults,...skinDefaults,skinLibrary:'procedural',
   skin:'#e4b7a6',top:'#292936',shorts:'#22232e',trim:'#b1adb8',hairColor:'#302328',
   clothing:false,hair:'none',showHair:true,stockings:0,stockTop:54,skirtLength:0,skirt:false,
-  light:'nocturne',shade:'studio',details:74
+  light:'portrait',shade:'studio',details:74
 }
 export function garmentField(body,{animeNeck=false}={}) {
   // Studio one-piece edge and leg coordinate in the neutral pose.

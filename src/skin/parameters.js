@@ -50,10 +50,10 @@ const groups={
     ['skinForward','Forward scatter',45,'Concentrate transmitted light toward the light source.']
   ],
   'PBR finish':[
-    ['skinSSS','Thin-skin SSS',100,'Warm light transmission through thin areas such as ears, nostrils and lips.',0,200],
-    ['skinTZone','T-zone sheen',70,'Separate the tight T-zone highlight from the matte cheeks.',0,200],
-    ['skinCreviceAO','Crevice occlusion',65,'Deepen contact shadows in the eyelids, nostrils, philtrum and mouth corners.',0,200],
-    ['skinLipCoat','Lip clearcoat',55,'Lower lip roughness and add a clearcoat highlight.',0,200]
+    ['skinSSS','Thin-skin SSS',120,'Warm light transmission through thin areas such as ears, nostrils and lips.',0,200],
+    ['skinTZone','T-zone sheen',100,'Separate the tight T-zone highlight from the matte cheeks.',0,200],
+    ['skinCreviceAO','Crevice occlusion',85,'Deepen contact shadows in the eyelids, nostrils, philtrum and mouth corners.',0,200],
+    ['skinLipCoat','Lip clearcoat',75,'Lower lip roughness and add a clearcoat highlight.',0,200]
   ],
   'Oil & highlights':[
     ['skinRoughness','Roughness',52,'Width of the broad skin reflection.'],

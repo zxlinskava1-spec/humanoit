@@ -22,7 +22,7 @@ function lightVector(out,offset,rotation,height){
 export function keyVector(out,settings={},mood=settings.light){
   if(settings.realisticShading?.portrait)return lightVector(out,keyOffset,6,34)
   const height=settings.keyElevation??moods[mood]?.elevation
-  const rotation=(settings.lightAngle||0)+(moods[mood]?.turn||0)
+  const rotation=(settings.lightAngle||0)+(moods[mood]?.keyTurn??moods[mood]?.turn??0)
   return lightVector(out,keyOffset,rotation,Number.isFinite(height)?T.MathUtils.clamp(height,-30,80):undefined)
 }
 // The temporary portrait rig keeps a cool fill in the shadows and a
@@ -32,6 +32,9 @@ const portraitLights={
   edge:[0xffebdc,2.42],back:[0xdbe5ff,1.23],rotation:12
 }
 export const moods={
+  // Default 3-point studio portrait rig: a warm key about 45 degrees to the
+  // side, a softer cool fill, and a subtle cool rim behind the head and ears.
+  portrait:{name:'Portrait',bg:'radial-gradient(ellipse at 48% 40%, #3d3f47 0%, #282a31 42%, #16171c 78%, #111216 100%)',hemi:[0xdfe8ff,0x4d4038,.62],key:[0xffe1c2,3.05],fill:[0xc7dcff,.78],edge:[0xd3e3ff,1.85],back:[0xffe8d5,.72],deep:1,keyTurn:8,elevation:33},
   nocturne:{name:'Nocturne',bg:'radial-gradient(ellipse at 48% 41%, #384252 0%, #262d39 38%, #171b24 76%, #13151e 100%)',hemi:[0xeceeff,0xffece9,1.31],key:[0xfff4ea,2.38],fill:[0xd0defd,.82],edge:[0xb6e9ff,3.43],back:[0xffece7,2.2],deep:1},
   daylight:{name:'Daylight',bg:'radial-gradient(ellipse at 48% 38%,#fafafb,#e6e8ed 68%,#d6d8df 100%)',hemi:[0xfffcff,0xffede8,1.75],key:[0xfff1e8,2.3],fill:[0xe3f1ff,.38],edge:[0xfff6fa,2.2],back:[0xf1f3ff,1.1],deep:0},
   sand:{name:'Sienna',bg:'radial-gradient(ellipse at 45% 43%,#f0dbc7,#d3af9a 75%,#b89481 100%)',hemi:[0xffede8,0xffd1bb,1.5],key:[0xffe3ca,2.8],fill:[0xc3d6ff,.59],edge:[0xffede2,3.4],back:[0xffe7d8,1.7],deep:.2},

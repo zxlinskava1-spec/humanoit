@@ -217,6 +217,24 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
+  // Procedural facial color zones: a light melanin base with hemoglobin
+  // warmth on the cheeks, nose bridge, ears and lips. The under-eye and
+  // jawline areas shift a little cooler and more neutral. Constant cost:
+  // no texture reads and no loops, so mobile WebGL2 frame time stays low.
+  float underEye=front*patchAt(q,vec2(30.5,-11.5),vec2(17.5,4.2));
+  float jawZone=front*max(patchAt(q,vec2(46.,-100.),vec2(17.,16.)),
+                          patchAt(q,vec2(0.,-115.),vec2(20.,11.)));
+  float earZone=zone*smoothstep(.052,.072,abs(p.x))*(1.-smoothstep(.095,.125,abs(p.x)))
+    *smoothstep(1.50,1.55,p.y)*(1.-smoothstep(1.66,1.72,p.y))*(1.-smoothstep(.015,.05,p.z));
+  float noseBridge=front*patchAt(q,vec2(0.,-9.),vec2(5.5,21.));
+  float lipZone=clamp(lipBorder(p)*vLipBand.z,0.,1.)*zone;
+  float melanin=zone*clamp(face*.72+earZone*.85,0.,1.);
+  float hemo=zone*clamp(cheek*.62+noseBridge*.72+nose*.28+earZone*.78+lipZone*.55+vFeatures.z*.22,0.,1.25);
+  varied*=exp(-melanin*vec3(.045,.115,.175)+hemo*vec3(.035,-.105,-.145));
+  float coolZone=zone*clamp(underEye*.92+jawZone*.85,0.,1.);
+  vec3 gray=vec3(dot(varied,vec3(.2126,.7152,.0722)));
+  varied=mix(varied,gray*vec3(.965,.995,1.025),clamp(.16*coolZone,0.,.2));
+  varied*=exp(-coolZone*vec3(.06,.02,-.008));
   SkinSample sampleData;
   libraryDetail(p,zone,region,relief,varied,rough);
   varied*=bodyVariation(p);

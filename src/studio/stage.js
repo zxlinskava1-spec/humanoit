@@ -86,6 +86,9 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   // force an extra full-size copy on each frame on mobile WebView.
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:false})
   renderer.setPixelRatio(Math.min(devicePixelRatio,initialQuality.pixelRatio))
+  // Filmic tone mapping is on by default for the studio portrait look.
+  renderer.toneMapping=T.ACESFilmicToneMapping
+  renderer.toneMappingExposure=1.05
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   renderer.setClearColor(0x000000,0)
