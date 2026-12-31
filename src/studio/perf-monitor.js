@@ -50,10 +50,11 @@ export function describePerformance(entry){
   ].join('\n')
 }
 
-export function formatLive({fps=0,ms=0,cpu=0,gpu=null,input=0,inputMax=0,matrix=0,raycast=0,raycasts=0,passes=0,scale=1,width=0,height=0,calls=0,triangles=0,pressure=0,dragging=false,api='',backend='',gpuName='',three='',tier=''}={}){
+export function formatLive({fps=0,ms=0,cpu=0,gpu=null,gpuTimer=null,input=0,inputMax=0,matrix=0,raycast=0,raycasts=0,passes=0,scale=1,width=0,height=0,calls=0,triangles=0,pressure=0,dragging=false,api='',backend='',gpuName='',three='',tier=''}={}){
+  const gpuText=gpu!=null?'GPU '+fixed(gpu)+' ms':gpuTimer==='unavailable'?'GPU unavailable':gpuTimer==='failing'?'GPU timer failing':'GPU —'
   return [
     'PERF '+(fps>0?round(fps):'—')+' fps · '+fixed(ms)+' ms/frame · '+(dragging?'drag':'idle'),
-    'CPU '+fixed(cpu)+' ms · '+(gpu==null?'GPU —':'GPU '+fixed(gpu)+' ms')+' · scale '+Math.round(scale*100)+'% · '+(width||'—')+'×'+(height||'—'),
+    'CPU '+fixed(cpu)+' ms · '+gpuText+' · scale '+Math.round(scale*100)+'% · '+(width||'—')+'×'+(height||'—'),
     'draw '+calls+' calls · '+tris(triangles)+' tris · pressure '+pressure,
     'rolling 30f · input '+fixed(input)+' ms (max '+fixed(inputMax)+') · matrix '+fixed(matrix)+' ms · raycast '+fixed(raycast)+' ms ('+raycasts+' calls) · '+(passes||0)+' passes',
     'WebGLRenderer'+(three?' '+three:'')+(api?' · '+api:'')+(backend?' · '+backend:'')+(gpuName?' · '+gpuName:'')+(tier?' · tier '+tier:'')
@@ -137,7 +138,7 @@ export function attachPerfMonitor(stage,orbit){
   }
   function stats(){
     const s=quality.stats
-    return {pressure:s.pressure??0,scale:s.scale??1,width:s.width||0,height:s.height||0,cpu:s.cpuMs??0,gpu:s.gpuMs??null,calls:s.calls??0,triangles:s.triangles??0,passes:s.passes??0}
+    return {pressure:s.pressure??0,scale:s.scale??1,width:s.width||0,height:s.height||0,cpu:s.cpuMs??0,gpu:s.gpuMs??null,gpuTimer:s.gpuTimer??null,calls:s.calls??0,triangles:s.triangles??0,passes:s.passes??0}
   }
   // Refresh the on-screen overlay at most about six times per second so the
   // overlay itself never adds measurable frame cost.
@@ -145,7 +146,7 @@ export function attachPerfMonitor(stage,orbit){
     const report=qualityReport()
     const fpsMs=mean(windows.gap)
     live={fps:fpsMs>0?1000/fpsMs:0,ms:fpsMs,cpu:mean(windows.cpu),
-      gpu:windows.gpu.length?mean(windows.gpu):s.gpu??null,
+      gpu:windows.gpu.length?mean(windows.gpu):s.gpu??null,gpuTimer:s.gpuTimer,
       input:mean(windows.input),inputMax:Math.max(0,...windows.input),
       matrix:mean(windows.matrix),raycast:mean(windows.ray),raycasts:Math.round(mean(windows.rayN)),
       passes:Math.round(mean(windows.passes)),scale:s.scale,

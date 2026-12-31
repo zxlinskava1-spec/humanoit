@@ -26,6 +26,9 @@ test('perf overlay text shows live frame timing, scale and draw calls',()=>{
   assert.match(text,/CPU 5\.4 ms · GPU 38\.2 ms · scale 72% · 1620×860/)
   assert.match(text,/draw 184 calls · 1\.24M tris · pressure 2/)
   assert.match(formatLive({gpu:null}),/GPU —/)
+  assert.match(formatLive({gpu:null,gpuTimer:'unavailable'}),/GPU unavailable/)
+  assert.match(formatLive({gpu:null,gpuTimer:'failing'}),/GPU timer failing/)
+  assert.match(formatLive({gpu:12.4,gpuTimer:'unavailable'}),/GPU 12\.4 ms/)
   assert.match(formatLive({dragging:false}),/idle/)
 })
 

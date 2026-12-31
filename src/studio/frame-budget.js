@@ -32,8 +32,8 @@ export function pressureController(){
 export function frameBudget(renderer,stats){
   const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const controller=pressureController(),pool=[],pending=[]
-  let current,fence,previous=-Infinity,pressure=0,tick=0
-  Object.assign(stats,{targetMs:1000/120,cpuMs:0,gpuMs:null,pressure:0,scale:1})
+  let current,fence,previous=-Infinity,pressure=0,tick=0,timerValid=0,timerFailures=0
+  Object.assign(stats,{targetMs:1000/120,cpuMs:0,gpuMs:null,gpuTimer:ext?'available':'unavailable',pressure:0,scale:1})
   function begin(dragging=false){
     const now=performance.now(),elapsed=now-previous
     previous=now
@@ -44,12 +44,14 @@ export function frameBudget(renderer,stats){
     }
     if(ext&&pending.length){
       const invalid=gl.getParameter(ext.GPU_DISJOINT_EXT)
+      if(invalid)timerFailures++
       while(pending.length&&(invalid||gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE))){
         const q=pending.shift()
-        if(!invalid)gpu=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6
+        if(!invalid){gpu=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;timerValid++}
         pool.push(q)
       }
       if(gpu!=null)stats.gpuMs=gpu
+      stats.gpuTimer=!timerValid&&timerFailures>=3?'failing':'available'
     }
     const active=elapsed<85||dragging
     if(active){
@@ -57,6 +59,7 @@ export function frameBudget(renderer,stats){
       if(ext&&++tick%3===0&&pending.length<4&&!gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)){
         current=pool.pop()||gl.createQuery()
         if(current)gl.beginQuery(ext.TIME_ELAPSED_EXT,current)
+        else timerFailures++
       }
     }
     return active||dragging?pressure:0
