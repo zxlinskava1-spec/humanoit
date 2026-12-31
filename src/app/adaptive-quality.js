@@ -28,22 +28,30 @@ const softwareGPU=/(swiftshader|llvmpipe|software|basic render)/i
 // Galaxy Tab A11+ Mali-G57) and Adreno 5xx/6xx cannot hold the full High
 // render at Retina density. Flagship Mali-G7x/G7xx and Adreno 7xx stay High.
 const lowGPU=/(swiftshader|llvmpipe|software|basic render|mali-[4t]|mali-g(?:3\d|5\d|6\d)|adreno [1-5]\d\d|powervr|videocore)/i
+// Browsers hide the GPU name when WEBGL_debug_renderer_info is missing or
+// empty. WebGL 2 then returns the generic "WebKit WebGL" string. Phones
+// with a Mali or Adreno GPU cannot be named from that string, so keep them
+// at Balanced rather than treating the unknown GPU as flagship hardware.
+const genericGPU=/^(?:webgl|webkit webgl|mozilla|unknown|generic)?$/i
+const usableGPU=gpu=>!!String(gpu||'').trim()&&!genericGPU.test(String(gpu).trim())
 let state={
   initialized:false,mode:'auto',detected:'high',tier:'high',
   report:{memory:null,cores:null,gpu:'',api:'',backend:'',glVersion:'',reason:'',error:''}
 }
 
-function detectionReason({memory,cores,gpu,tier}){
+function detectionReason({memory,cores,gpu,tier,webgl2=false}){
   const notes=[]
   if(Number.isFinite(memory)&&memory>0&&memory<=6)notes.push('memory '+memory+' GB')
   if(Number.isFinite(cores)&&cores>0&&cores<=6)notes.push('cores '+cores)
-  if(gpu&&softwareGPU.test(gpu))notes.push('software GPU')
-  else if(gpu&&lowGPU.test(gpu))notes.push('mid-range GPU')
+  const known=usableGPU(gpu)
+  if(known&&softwareGPU.test(gpu))notes.push('software GPU')
+  else if(known&&lowGPU.test(gpu))notes.push('mid-range GPU')
+  else if(!known&&webgl2)notes.push('WebGL 2 without GPU name')
   if(!notes.length)notes.push(gpu?'high-range GPU and memory':'no GPU info')
   return tier+': '+notes.join(', ')
 }
 
-export function classifyDevice({memory=null,cores=null,gpu=''}={}){
+export function classifyDevice({memory=null,cores=null,gpu='',webgl2=false}={}){
   let tier='high'
   if(Number.isFinite(memory)&&memory>0){
     if(memory<=3)tier='performance'
@@ -53,9 +61,11 @@ export function classifyDevice({memory=null,cores=null,gpu=''}={}){
     if(cores<=2)tier='performance'
     else if(cores<=6)tier=lower(tier,'balanced')
   }
-  if(gpu){
+  if(usableGPU(gpu)){
     if(softwareGPU.test(gpu))tier='performance'
     else if(lowGPU.test(gpu))tier=lower(tier,'balanced')
+  }else if(webgl2){
+    tier=lower(tier,'balanced')
   }
   return tier
 }
@@ -69,7 +79,9 @@ function contextInfo(){
     const gl=gl2||canvas.getContext('webgl')
     if(!gl)return {gpu:'',api:'',backend:'',glVersion:''}
     const ext=gl.getExtension('WEBGL_debug_renderer_info')
-    const renderer=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'').trim().slice(0,160)
+    const unmasked=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)||'').trim():''
+    const fallback=String(gl.getParameter(gl.RENDERER)||'').trim()
+    const renderer=(unmasked||fallback).slice(0,160)
     const api=gl2?'WebGL 2':'WebGL 1'
     const glVersion=String(gl.getParameter(gl.VERSION)||'').trim().slice(0,80)
     const backend=/vulkan/i.test(renderer)?'ANGLE Vulkan':
@@ -91,8 +103,9 @@ function detect(){
     if(Number.isFinite(value)&&value>0)cores=value
   }catch{}
   const {gpu,api,backend,glVersion}=contextInfo()
-  const tier=classifyDevice({memory,cores,gpu})
-  return {memory,cores,gpu,api,backend,glVersion,tier,reason:detectionReason({memory,cores,gpu,tier})}
+  const webgl2=api==='WebGL 2'
+  const tier=classifyDevice({memory,cores,gpu,webgl2})
+  return {memory,cores,gpu,api,backend,glVersion,tier,reason:detectionReason({memory,cores,gpu,tier,webgl2})}
 }
 
 export function initAdaptiveQuality(){

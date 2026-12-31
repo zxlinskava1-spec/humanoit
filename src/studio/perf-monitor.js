@@ -46,18 +46,19 @@ export function describePerformance(entry){
     'Last '+(entry.dragging?'drag':'interaction')+': '+entry.frames+' frames · '+entry.fps+' FPS average · '+entry.p95Ms+' ms p95 · '+entry.peakMs+' ms peak · '+entry.longFrames+' slow frames (>33 ms)',
     'Render '+entry.renders+' frames · '+entry.renderedFps+' FPS drawn · CPU submit '+entry.cpuMs+' ms'+gpu+' · '+(entry.calls??0)+' draw calls · '+tris(entry.triangles??0)+' tris · '+entry.passes+' passes · pressure '+entry.pressure+' · scale '+Math.round(entry.scale*100)+'% · '+entry.width+'×'+entry.height,
     'JS input '+(entry.inputMs??0)+' ms (max '+(entry.inputMaxMs??0)+' ms) · matrix '+(entry.matrixMs??0)+' ms · raycast '+(entry.raycastMs??0)+' ms ('+(entry.raycasts??0)+' calls)',
-    'Tier '+r.effective+(r.mode==='auto'?' (detected '+r.detected+')':'')+(r.reason?' · '+r.reason:'')+(graphics?' · '+graphics:'')+(r.gpu?' · '+r.gpu:'')
+    'Tier '+r.effective+(r.detected?' (detected '+r.detected+')':'')+(r.mode?' · saved preset '+r.mode:'')+(r.reason?' · '+r.reason:'')+(graphics?' · '+graphics:'')+(r.gpu?' · '+r.gpu:'')
   ].join('\n')
 }
 
-export function formatLive({fps=0,ms=0,cpu=0,gpu=null,gpuTimer=null,input=0,inputMax=0,matrix=0,raycast=0,raycasts=0,passes=0,scale=1,width=0,height=0,calls=0,triangles=0,pressure=0,dragging=false,api='',backend='',gpuName='',three='',tier=''}={}){
+export function formatLive({fps=0,ms=0,cpu=0,gpu=null,gpuTimer=null,input=0,inputMax=0,matrix=0,raycast=0,raycasts=0,passes=0,scale=1,width=0,height=0,calls=0,triangles=0,pressure=0,dragging=false,api='',backend='',gpuName='',three='',tier='',detected='',preset=''}={}){
   const gpuText=gpu!=null?'GPU '+fixed(gpu)+' ms':gpuTimer==='unavailable'?'GPU unavailable':gpuTimer==='failing'?'GPU timer failing':'GPU —'
+  const tierText=tier?' · tier '+tier+(detected?' · detected '+detected:'')+(preset?' · saved preset '+preset:''):''
   return [
     'PERF '+(fps>0?round(fps):'—')+' fps · '+fixed(ms)+' ms/frame · '+(dragging?'drag':'idle'),
     'CPU '+fixed(cpu)+' ms · '+gpuText+' · scale '+Math.round(scale*100)+'% · '+(width||'—')+'×'+(height||'—'),
     'draw '+calls+' calls · '+tris(triangles)+' tris · pressure '+pressure,
     'rolling 30f · input '+fixed(input)+' ms (max '+fixed(inputMax)+') · matrix '+fixed(matrix)+' ms · raycast '+fixed(raycast)+' ms ('+raycasts+' calls) · '+(passes||0)+' passes',
-    'WebGLRenderer'+(three?' '+three:'')+(api?' · '+api:'')+(backend?' · '+backend:'')+(gpuName?' · '+gpuName:'')+(tier?' · tier '+tier:'')
+    'WebGLRenderer'+(three?' '+three:'')+(api?' · '+api:'')+(backend?' · '+backend:'')+(gpuName?' · '+gpuName:'')+tierText
   ].join('\n')
 }
 
@@ -152,7 +153,7 @@ export function attachPerfMonitor(stage,orbit){
       passes:Math.round(mean(windows.passes)),scale:s.scale,
       width:s.width||width,height:s.height||height,calls:s.calls,triangles:s.triangles,
       pressure:s.pressure,dragging,api:report.api,backend:report.backend,gpuName:report.gpu,
-      three:revision?'r'+revision:'',tier:report.effective}
+      three:revision?'r'+revision:'',tier:report.effective,detected:report.detected,preset:report.mode}
     if(now-hudAt>=150){hudAt=now;if(perfOverlayEnabled())refreshPerfOverlay()}
   }
   function publish(){

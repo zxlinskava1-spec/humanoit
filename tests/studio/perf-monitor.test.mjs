@@ -36,6 +36,7 @@ test('perf overlay reports the JS and GPU breakdown with renderer backend',()=>{
   const text=formatLive({fps:24.36,ms:41.2,cpu:5.4,gpu:null,input:1.8,inputMax:3.4,matrix:.7,raycast:.2,raycasts:2,passes:7,scale:.5,width:960,height:540,calls:96,triangles:420000,pressure:2,dragging:true,api:'WebGL 2',backend:'ANGLE OpenGL ES',gpuName:'ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)',three:'r181',tier:'balanced'})
   assert.match(text,/rolling 30f · input 1\.8 ms \(max 3\.4\) · matrix 0\.7 ms · raycast 0\.2 ms \(2 calls\) · 7 passes/)
   assert.match(text,/WebGLRenderer r181 · WebGL 2 · ANGLE OpenGL ES · ANGLE \(ARM, Mali-G57 MC2, OpenGL ES 3\.2\) · tier balanced/)
+  assert.match(formatLive({tier:'high',detected:'balanced',preset:'high'}),/tier high · detected balanced · saved preset high/)
 })
 
 test('perf summary carries input, matrix, raycast and pass totals',()=>{

@@ -63,3 +63,12 @@ test('the Galaxy Tab A11+ class reports Balanced at launch',t=>{
   assert.equal(report.effective,'balanced')
   assert.equal(report.reason.startsWith('balanced:'),true)
 })
+
+test('a hidden or generic WebGL 2 GPU name falls back to Balanced',()=>{
+  for(const gpu of ['','WebKit WebGL','WebGL','Mozilla','Unknown']){
+    assert.equal(classifyDevice({memory:8,cores:8,gpu,webgl2:true}),'balanced')
+  }
+  assert.equal(classifyDevice({memory:8,cores:8,gpu:'WebKit WebGL',webgl2:false}),'high')
+  assert.equal(classifyDevice({memory:8,cores:8,gpu:'Mali-G615 MC2',webgl2:true}),'balanced')
+  assert.equal(classifyDevice({memory:8,cores:8,gpu:'Adreno (TM) 740',webgl2:true}),'high')
+})
