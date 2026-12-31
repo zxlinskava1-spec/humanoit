@@ -8,10 +8,11 @@ test('Creator profiles carry their viewport and post process defaults',()=>{
  for(let i=0;i<3;i++){
  const p=changeProfile(q,'select',i)
  assert.ok(isBuiltIn(i))
- assert.equal(Object.keys(p.flags).length,11)
+ assert.equal(Object.keys(p.flags).length,12)
  assert.equal(Object.keys(p.post).length,12)
  assert.equal(p.flags.PreviewScreenPercentage,[100,70,50][i])
  assert.equal(p.flags.bSubsurfaceScattering,i!==2)
+ assert.equal(p.flags.bEnvironmentReflections,i!==2)
  assert.equal(p.flags.bLumenGlobalIllumination,i===0)
  assert.equal(p.post.AutoExposureMethod,'Manual')
  assert.equal(p.post.PathTracingMaxBounces,4)

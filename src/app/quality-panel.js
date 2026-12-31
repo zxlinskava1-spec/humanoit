@@ -6,7 +6,7 @@ import './quality-panel.css'
 
 const options=[
   ['bDynamicShadows','Dynamic shadows'],['bTransmissionForAllLights','Light transmission'],
-  ['bSubsurfaceScattering','Subsurface scattering'],['bGlobalIllumination','Screen-space bounce'],
+  ['bSubsurfaceScattering','Subsurface scattering'],['bEnvironmentReflections','Environment reflections'],['bGlobalIllumination','Screen-space bounce'],
   ['bTemporalAA','Temporal antialiasing'],['bTonemapper','Tonemapper'],['bDepthOfField','Depth of field']
 ]
 function available(){

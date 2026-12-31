@@ -7,6 +7,7 @@ function viewport(name){
   return {
     bPreviewingScreenPercentage:true,PreviewScreenPercentage:resolution[name],
     bDynamicShadows:lit,bTransmissionForAllLights:lit,bSubsurfaceScattering:lit,
+    bEnvironmentReflections:lit,
     bGlobalIllumination:full,bLumenGlobalIllumination:full,bLumenReflections:full,
     bTemporalAA:true,bDepthOfField:true,bTonemapper:true
   }

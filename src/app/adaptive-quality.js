@@ -7,17 +7,17 @@ export const qualityModes=[['auto','Auto (use device capability)'],['high','High
 const configurations={
   high:{
     label:'High',pixelRatio:2,renderScale:1,shadowMapSize:2048,shadowScale:1,shadows:true,
-    diffusion:true,transmissionScale:1,lodLimit:1,hairBudget:1,fiberQuality:null,
+    diffusion:true,transmissionScale:1,environmentReflections:true,lodLimit:1,hairBudget:1,fiberQuality:null,
     temporalSamples:5,animationFps:0,textureSize:Infinity,maxLoads:3,loadLimit:4,lookDev:true
   },
   balanced:{
     label:'Balanced',pixelRatio:1.5,renderScale:.85,shadowMapSize:1024,shadowScale:.75,shadows:true,
-    diffusion:true,transmissionScale:.6,lodLimit:1.35,hairBudget:.8,fiberQuality:'auto',
+    diffusion:true,transmissionScale:.6,environmentReflections:true,lodLimit:1.35,hairBudget:.8,fiberQuality:'auto',
     temporalSamples:3,animationFps:45,textureSize:1024,maxLoads:2,loadLimit:2,lookDev:false
   },
   performance:{
     label:'Performance',pixelRatio:1,renderScale:.7,shadowMapSize:512,shadowScale:.5,shadows:false,
-    diffusion:false,transmissionScale:.35,lodLimit:1.9,hairBudget:.55,fiberQuality:'low',
+    diffusion:false,transmissionScale:.35,environmentReflections:false,lodLimit:1.9,hairBudget:.55,fiberQuality:'low',
     temporalSamples:1,animationFps:30,textureSize:512,maxLoads:1,loadLimit:1,lookDev:false
   }
 }

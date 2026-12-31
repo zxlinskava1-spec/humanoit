@@ -7,6 +7,8 @@ import {tearDetail} from '../clothing/tear-render.js'
 import {previewGeometry} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {currentQuality} from './quality.js'
 import {createFigure,isDynamicFrame} from './figure.js'
 import {studioSeat} from './seat.js'
 import {createFloor} from './floor.js'
@@ -99,6 +101,27 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     materials.restore()
   }
   const quality=qualityPipeline(renderer,restorePass)
+  // Optional studio reflections. Build the prefiltered environment only while
+  // a profile requests it, so the default scene keeps its original lighting.
+  const environmentIntensity=.35
+  let environment=null,pmrem=null,roomEnvironment=null
+  function syncEnvironment(look){
+    const profile=currentQuality(look?.quality)
+    const enabled=profile?.flags.bEnvironmentReflections===true&&adaptiveSettings().environmentReflections!==false
+    if(enabled===!!environment)return
+    if(enabled){
+      roomEnvironment??=new RoomEnvironment()
+      pmrem??=new T.PMREMGenerator(renderer)
+      environment=pmrem.fromScene(roomEnvironment,.04)
+      scene.environment=environment.texture
+      scene.environmentIntensity=environmentIntensity
+    }else{
+      scene.environment=null
+      scene.environmentIntensity=1
+      environment.dispose()
+      environment=null
+    }
+  }
   const detail=previewGeometry(()=>render())
   quality.stats.geometry=detail.stats
   host.appendChild(renderer.domElement)
@@ -445,6 +468,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       return
     }
     quality.apply(look)
+    syncEnvironment(look)
     figure.update(m,look,false,syncSoftContext(performance.now()))
     wire.update(look.shade==='wire',look.wireShading)
     const mood=light.setMood(look.light,look)
@@ -491,6 +515,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     floor.resize(cfg.shadowScale)
     reference?.floor.resize(cfg.shadowScale)
     quality.apply(pipeline?.look??appearance??studioLook)
+    syncEnvironment(pipeline?.look??appearance??studioLook)
     lastFloor=0
     renderer.shadowMap.needsUpdate=true
     if(ready&&state&&appearance)update(state,appearance)
@@ -534,6 +559,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       cancelSoftWork()
       perf.dispose();profiler.dispose()
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
+      environment?.dispose();pmrem?.dispose();roomEnvironment?.dispose()
       materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()},
     applyAdaptive}
 }
