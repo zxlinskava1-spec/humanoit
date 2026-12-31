@@ -120,14 +120,16 @@ export function stylePanel(ctx){
       saved:()=>ctx.origin.state.look,resetLabel:()=>ctx.resetLabel,
       stage:ctx.stage,view:ctx.view,read:()=>ctx.s.look,base:()=>ctx.library?.get(ctx.s.preset)?.look?.skin||lookFor(ctx.s.preset,ctx.s.engine).skin,
       focus:id=>ctx.focus(id),onMacro:()=>{if(ctx.isolatedHands)ctx.crop='head'},open:ctx.open,
-      change:(fn,phase)=>ctx.edit(s=>{
+      change:(fn,phase,options={})=>ctx.edit(s=>{
         const lastSkin=s.look.skin
         fn(s.look)
-        ctx.stage.figure.surface.update(s.look)
-        if(s.look.faceFidelity===true&&s.look.eyeSource==='creator'&&s.look.skin!==lastSkin)
-          ctx.stage.figure.portrait?.previewEyes(s.look)
-        ctx.stage.render()
-      },phase,{scene:false})
+        if(options.scene!==true){
+          ctx.stage.figure.surface.update(s.look)
+          if(s.look.faceFidelity===true&&s.look.eyeSource==='creator'&&s.look.skin!==lastSkin)
+            ctx.stage.figure.portrait?.previewEyes(s.look)
+          ctx.stage.render()
+        }
+      },phase,{scene:options.scene===true})
     })
     ctx.watch(ctx.skinInspector.refresh)
     if(creatorOn(ctx.s.look))ctx.skinInspector.root.prepend(info('This project uses a retired skin library. Its original settings are preserved. The preview uses procedural skin.'))

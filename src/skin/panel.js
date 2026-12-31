@@ -8,6 +8,9 @@ import {skinMotionControls} from './motion-panel.js'
 import {tonePicker} from './tone.js'
 import {inspectCheek} from './focus.js'
 import {skinGroups,skinDefaults,skinLibrary,tones,finishes,views,applyFinish} from './parameters.js'
+import {lifelikeSkinDefault,readLifelikeSkin,applyLifelikeSkin} from './lifelike.js'
+
+const lifelikeField={id:'lifelikeSkin',label:'Lifelike skin',tip:'Add soft diffusion, natural pigment depth, freckles, mottling and pore detail together. Hand edits to mapped controls are kept.',min:0,max:100,step:1,unit:'%'}
 
 function panelGroups(epic,fidelity){
   const groups=skinGroups.filter(g=>(epic||g.name!=='Body detail')&&!g.fidelity)
@@ -61,6 +64,7 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
       <div class="sk-colors">${tones.map(t=>`<button aria-label="Skin tone ${t}" title="${t}" style="background:${t}"></button>`).join('')}</div>
       <label class="sk-view">Finish<select aria-label="Skin finish">${Object.keys(finishes).map(v=>'<option>'+v+'</option>').join('')}<option disabled>Custom</option></select></label>
     </div>
+    <div class="sk-lifelike">${field(lifelikeField)}</div>
     ${groups.map(({name,controls})=>`<details ${name==='Library detail'?'class="sk-library"':''} ${(open.get(name)??['Skin identity','Library detail','Body detail','Pigment'].includes(name))?'open':''}>
       <summary>${name}</summary>
       ${name==='Photo detail'?'<div class="sk-actions"><button class="sk-map">Remove photo detail</button></div>':''}
@@ -75,6 +79,9 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
   const openPackages=one('.sk-packages')
   if(packages)openPackages.onclick=packages
   const rows=[]
+  const lifelikeRow=one('[data-control="lifelikeSkin"]')
+  const [lifelikeNum,lifelikeBar]=lifelikeRow.querySelectorAll('input')
+  const lifelikeReset=lifelikeRow.querySelector('button')
   const picker=fidelity?tonePicker(edit):null
   if(picker)one('.sk-tone').after(picker.root)
   const material=stage.figure.surface.material
@@ -94,6 +101,11 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
   })
   function refresh(){
     const look=read(),s=skinValues(look),initial=saved?skinValues(saved()):skinDefaults
+    const lifelike=readLifelikeSkin(look),initialLifelike=saved?readLifelikeSkin(saved()):lifelikeSkinDefault
+    if(document.activeElement!==lifelikeNum)lifelikeNum.value=lifelike
+    lifelikeBar.value=lifelike
+    lifelikeRow.style.setProperty('--amount',lifelike+'%')
+    lifelikeReset.disabled=lifelike===initialLifelike
     library.value=s.skinLibrary
     one('.sk-library').classList.toggle('sk-inactive',s.skinLibrary==='procedural')
     textureChanged()
@@ -119,9 +131,9 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
     inspect.selectedIndex=stage.figure.surface.uniforms.skinLight.value.z
     motion?.refresh()
   }
-  function edit(fn,phase='commit'){
+  function edit(fn,phase='commit',options){
     status.textContent=''
-    change(fn,phase)
+    change(fn,phase,options)
     refresh()
   }
   function diagnostic(i){
@@ -140,12 +152,29 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
     onMacro?.()
     inspectCheek(stage,view)
   }
-  function bind(input,apply){
+  function bind(input,apply,options){
     let active=false
-    input.oninput=()=>{active=true;edit(apply,'drag')}
+    input.oninput=()=>{active=true;edit(apply,'drag',options)}
     input.onchange=input.onblur=input.onpointercancel=()=>{
-      if(active){active=false;edit(apply,'end')}
+      if(active){active=false;edit(apply,'end',options)}
     }
+  }
+  const lifelikeOptions={scene:true}
+  bind(lifelikeBar,look=>applyLifelikeSkin(look,+lifelikeBar.value),lifelikeOptions)
+  lifelikeNum.onkeydown=e=>{
+    if(e.key==='Escape'){lifelikeNum.value=lifelikeBar.value;e.stopPropagation();lifelikeNum.blur()}
+    if(e.key==='Enter')lifelikeNum.blur()
+  }
+  lifelikeNum.onchange=()=>{
+    if(lifelikeNum.value===''){lifelikeNum.value=lifelikeBar.value;return}
+    const value=Math.max(0,Math.min(100,Math.round(+lifelikeNum.value||0)))
+    lifelikeBar.value=value
+    lifelikeNum.value=value
+    edit(look=>applyLifelikeSkin(look,value),'commit',lifelikeOptions)
+  }
+  lifelikeReset.onclick=()=>{
+    const value=saved?readLifelikeSkin(saved()):lifelikeSkinDefault
+    edit(look=>applyLifelikeSkin(look,value),'commit',lifelikeOptions)
   }
   bind(color,look=>look.skin=color.value)
   chips.forEach((b,i)=>b.onclick=()=>edit(look=>look.skin=tones[i]))
@@ -160,6 +189,7 @@ export function skinPanel({ctx,read,change,base,saved,resetLabel,focus,stage,vie
         if(!(key in initial))delete look[key]
       }
       Object.assign(look,initial)
+      look.lifelikeSkin=saved?readLifelikeSkin(saved()):lifelikeSkinDefault
     })
   }
   all('details').forEach((box,i)=>{

@@ -11,7 +11,7 @@ export {names,order,presetsFor,defaultPresetFor,engines} from './studio-presets.
 export function lookFor(key,engine){
   const petite=bodyPreset(key)?.fit==='petite'
   const [skin,top,shorts,hairColor]=petite?['#e7bbaa','#262527','#232327','#201c1b']:['#c89173','#656477','#393749','#4f392c']
-  return {...studioLook,skin,top,shorts,hairColor,shade:engine==='momentum'?'clay':'studio',
+  return {...studioLook,skin,top,shorts,hairColor,shade:engine==='momentum'?'clay':'studio',lifelikeSkin:0,
     outer:'none',bottom:'none',head:'none',outerFit:0,bottomFit:0,bottomLength:0,scarfColor:'#98766e'}
 }
 export function project(key,engine='epic'){

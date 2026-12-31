@@ -27,6 +27,7 @@ import {checkedSides,validatePupilResponse} from '../portrait/eye-settings.js'
 import {namedFeatures,dentalSettings,lashSettings} from '../portrait/head-properties.js'
 import {unpackFaceMap} from '../skin/face-map.js'
 import {libraryId} from '../skin/parameters.js'
+import {readLifelikeSkin} from '../skin/lifelike.js'
 import {checkPartOffsets,migratePartOffsets} from '../head/part-offsets.js'
 import {checkPerformanceValues,readFidelity} from '../portrait/fidelity-file.js'
 import {normalizePosed,posedSlots,posedDefaults,validatePoseCharts} from '../skin/posed-settings.js'
@@ -171,6 +172,7 @@ export function normalizeProject(input,library){
   if(viewpoint)s.viewpoint=viewpoint
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
   Object.assign(s.look,readFidelity(s.look))
+  s.look.lifelikeSkin=readLifelikeSkin(s.look)
   const posed=normalizePosed(s.look)
   for(const key of Object.keys(posedDefaults))if(Object.hasOwn(s.look,key))s.look[key]=posed[key]
   // Older projects carried an unused default donor even when no blend was applied.
